@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Paperclip, Plus, Trash2, FileText, Image, ExternalLink } from 'lucide-react'
-import type { Attachment, EntityType } from "@/types";
+import type { Attachment, EntityType } from "../../types";
 
 function formatSize(bytes?: number) {
     if(!bytes) return ''
@@ -33,7 +33,7 @@ export function AttachmentsPanel({ entityType, entityId }: Props) {
             const result = await window.api.attachments.add(entityType, entityId)
             if(result) {
                 setAttachments(prev => [...(Array.isArray(result) ? result : [result]), ...prev])
-            } 
+            }
         }
         finally {
             setUploading(false)
@@ -46,7 +46,7 @@ export function AttachmentsPanel({ entityType, entityId }: Props) {
     }
 
     return (
-        <div>
+        <div className="space-y-3">
             <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
                     <Paperclip className="w-3 h-3" /> Attachments {attachments.length > 0 && `(${attachments.length})`}
@@ -61,14 +61,14 @@ export function AttachmentsPanel({ entityType, entityId }: Props) {
             </div>
 
             {attachments.length === 0 ? (
-                <div 
+                <div
                     className="border-2 border-dashed border-border-base rounded-lg p-4 text-center cursor-pointer hover:border-accent/40 transition-colors"
                     onClick={handleAdd}
                 >
                     <p className="text-xs text-text-muted">Click to attach files</p>
                 </div>
             ) : (
-                <div className="space-y-1 5">
+                <div className="space-y-1">
                     {attachments.map(a => {
                         const isImage = imageTypes.includes((a.file_type ?? '').toLowerCase())
                         return (
@@ -90,8 +90,8 @@ export function AttachmentsPanel({ entityType, entityId }: Props) {
                                     </button>
                                     <button
                                         className="p-1 rounded hover:bg-cancelled text-text-muted hover:text-cancelled-fg transition-colors"
-                                        onClick={() => window.api.attachments.open(a.file_path)}
-                                        title="Open"
+                                        onClick={() => handleDelete(a.id)}
+                                        title="Delete"
                                     >
                                         <Trash2 className="w-3 h-3"/>
                                     </button>

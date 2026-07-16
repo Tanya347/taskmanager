@@ -69,7 +69,7 @@ export async function initSchema(): Promise<void> {
             id VARCHAR(36) PRIMARY KEY,
             entity_type ENUM('feature', 'task', 'subtask') NOT NULL,
             entity_id VARCHAR(36) NOT NULL,
-            file_name VARCHAR(255) NOT NUL,
+            file_name VARCHAR(255) NOT NULL,
             file_path VARCHAR(1000) NOT NULL,
             file_type VARCHAR(100),
             file_size BIGINT,
@@ -187,7 +187,7 @@ export async function initSchema(): Promise<void> {
             id VARCHAR(36) PRIMARY KEY,
             entity_type ENUM('field', 'topic', 'subtopic') NOT NULL,
             entity_id VARCHAR(36) NOT NULL,
-            file_name VARCHAR(255) NOT NUL,
+            file_name VARCHAR(255) NOT NULL,
             file_path VARCHAR(1000) NOT NULL,
             file_type VARCHAR(100),
             file_size BIGINT,
@@ -218,6 +218,18 @@ export async function initSchema(): Promise<void> {
         )
     `)
 
+    await conn.execute(`
+        CREATE TABLE IF NOT EXISTS learning_checklist_items (
+            id VARCHAR(36) PRIMARY KEY,
+            subtopic_id VARCHAR(36) NOT NULL,
+            name VARCHAR(255) NOT NULL,
+            done TINYINT(1) NOT NULL DEFAULT 0,
+            position INT DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (subtopic_id) REFERENCES learning_subtopics(id) on DELETE CASCADE
+        )
+    `)
+
     // JOURNAL
 
     await conn.execute(`
@@ -241,6 +253,19 @@ export async function initSchema(): Promise<void> {
             content LONGTEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        )
+    `)
+
+    // Named flowchart canvases (e.g. 'all-tasks')
+    await conn.execute(`
+        CREATE TABLE IF NOT EXISTS flowchart_canvases (
+            id VARCHAR(36) PRIMARY KEY,
+            name VARCHAR(1OO) NOT NULL,
+            nodes LONGTEXT,
+            edges LONGTEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY unique_name (name)
         )
     `)
 }

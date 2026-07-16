@@ -1,16 +1,17 @@
 import { useEffect, Component, type ReactNode } from "react";
-import { useStore } from './store'
+import { useAppStore } from './store'
 import { Sidebar } from './components/layout/Sidebar'
 import { TodayPage } from './pages/TodayPage'
 import { NotesPage } from './pages/NotesPage'
 import { LearningPage } from './pages/LearningPage'
-import { LearningField } from './pages/LearningFieldPage'
+import { LearningFieldPage } from './pages/LearningFieldPage'
 import { JournalPage } from './pages/JournalPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { ProjectDetailPage } from './pages/ProjectDetailPage'
 import { AllTasksPage } from './pages/AllTasksPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TaskDrawer } from './components/tasks/TaskDrawer'
+import { SubtopicDrawer } from './components/learning/SubtopicDrawer'
 
 class ErrorBoundary extends Component<
     { children: ReactNode},
@@ -38,7 +39,7 @@ class ErrorBoundary extends Component<
 }
 
 function AppInner() {
-    const { dbConnected, dbChecked, view, drawerTaskId, checkDB } = useStore()
+    const { dbConnected, dbChecked, view, drawerTaskId, checkDB } = useAppStore()
 
     useEffect(() => {
         checkDB()
@@ -68,7 +69,7 @@ function AppInner() {
             <main className="flex-1 overflow-hidden relative flex flex-col">
                 {view === 'today' && <TodayPage />}
                 {view === 'learning' && <LearningPage />}
-                {view === 'learning-field' && <LearningField />}
+                {view === 'learning-field' && <LearningFieldPage />}
                 {view === 'journal' && <JournalPage />}
                 {view === 'notes' && <NotesPage />}
                 {view === 'projects' && <ProjectsPage />}
@@ -79,6 +80,7 @@ function AppInner() {
             </main>
 
             {drawerTaskId && <TaskDrawer />}
+            {useAppStore(state => state.drawerSubtopicId) && <SubtopicDrawer />}
         </div>
     )
 }

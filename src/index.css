@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+    .tiptap {
+        @apply outline-none;
+    }
+    .tiptap p { @apply mb-2; }
+    .tiptap h1 { @apply text-2xl font-bold mb-4; }
+    .tiptap h2 { @apply text-xl font-semibold mb-3; }
+    .tiptap h3 { @apply text-lg font-medium mb-2; }
+    .tiptap ul, .tiptap ol { @apply ml-6 mb-2; }
+    .tiptap ul { @apply list-disc; }
+    .tiptap ol { @apply list-decimal; }
+    .tiptap code { @apply bg-gray-100 px-1 rounded font-mono text-sm; }
+    .tiptap blockquote { @apply border-l-4 border-border-base pl-4 italic text-text-secondary; }
+    .tiptap a { @apply text-accent underline cursor-pointer; }
+
+    .tiptap ul[data-type="taskList"] {
+        @apply flex flex-col gap-1 list-none ml-0;
+    }
+    .tiptap ul[data-type="taskList"] li {
+        @apply flex items-start gap-2;
+    }
+
+    .tiptap mark {
+        @apply rounded px-1 bg-yellow-200;
+    }
+
+    .card {
+        @apply bg-surface rounded-2xl border border-border-light shadow-soft;
+    }
+
+    .btn-primary {
+        @apply bg-accent text-white px-3 py-1.5 rounded-lg text-sm font-medium hover:opacity-90 transition-opacity;
+    }
+
+    .tag {
+        @apply inline-flex px-2 py-0.5 rounded-full text-xs font-medium;
+    }
+
+    .input-base {
+        @apply w-full border border-border-base rounded-lg px-3 py-1.5 text-sm bg-surface outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent transition-all;
+    }
+}
+
+body {
+    @apply bg-canvas text-text-base font-sans overflow-hidden;
+}
+
+/* Drag region styles */
+[webkit-app-region="drag"] {
+    -webkit-app-region: drag;
+}
+
+[webkit-app-region="no-drag"] {
+    -webkit-app-region: no-drag;
+}

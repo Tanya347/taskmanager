@@ -57,7 +57,12 @@ contextBridge.exposeInMainWorld('api', {
     },
     flowcharts: {
         getByDate: (date: string) => ipcRenderer.invoke('flowcharts:getByDate', date),
-        save: (date: string, nodes: unknown[], edges: unknown[]) => ipcRenderer.invoke('flowcharts:save', date, nodes, edges)
+        save: (date: string, nodes: unknown[], edges: unknown[]) => ipcRenderer.invoke('flowcharts:save', date, nodes, edges),
+        canvas: {
+            get: (name: string) => ipcRenderer.invoke('flowcharts:canvas:get', name),
+            save: (name: string, nodes: unknown[], edges: unknown[]) =>
+                ipcRenderer.invoke('flowcharts:canvas:save', name, nodes, edges)
+        }
     },
     scratch: {
         list: () => ipcRenderer.invoke('scratch:list'),
@@ -110,6 +115,13 @@ contextBridge.exposeInMainWorld('api', {
             getByTopic: (topicId: string) => ipcRenderer.invoke('learning:flowcharts:getByTopic', topicId),
             save: (topicId: string, nodes: unknown[], edges: unknown[]) => ipcRenderer.invoke('learning:flowcharts:save', topicId, nodes, edges)
         },
+        checklist: {
+            list: (subTopicId: string) => ipcRenderer.invoke('learning:checklist:list', subTopicId),
+            create: (subtopicId: string, name: string) => ipcRenderer.invoke('learning:checklist:create', subtopicId, name),
+            toggle: (id: string) => ipcRenderer.invoke('learning:checklist:toggle', id),
+            update: (id: string, name: string) => ipcRenderer.invoke('learning:checklist:update', id, name),
+            delete: (id: string) => ipcRenderer.invoke('learning:checklist:delete', id)
+        }
     },
     journal: {
         listDates: () => ipcRenderer.invoke('journal:listDates'),

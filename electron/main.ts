@@ -18,6 +18,8 @@ import { registerLearningNoteHandlers } from './db/handlers/learning/notes'
 import { registerLearningLinkHandlers } from './db/handlers/learning/links'
 import { registerLearningAttachmentHandlers } from './db/handlers/learning/attachments'
 import { registerLearningFlowchartHandlers } from './db/handlers/learning/flowcharts'
+import { registerLearningChecklistHandlers } from './db/handlers/learning/checklist'
+import { registerFlowchartCanvasHandlers } from './db/handlers/flowchart-canvases'
 import { registerJournalHandlers } from './db/handlers/journal/entries'
 
 let mainWindow: BrowserWindow | null = null
@@ -68,6 +70,8 @@ function registerHandlers() {
     registerLearningNoteHandlers()
     registerLearningTopicHandlers()
     registerLearningSubtopicHandlers()
+    registerLearningChecklistHandlers()
+    registerFlowchartCanvasHandlers()
 
     // Config handlers
     ipcMain.handle('config:get', async() =>{
