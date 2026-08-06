@@ -1,101 +1,245 @@
-import React from 'react';
 import {
-    Calendar,
-    Folder,
-    Layers,
-    GraduationCap,
-    BookOpen,
-    StickyNote,
-    Settings,
-    ChevronRight
-} from 'lucide-react';
-import { useAppStore, AppView } from '../../store';
+  Sun,
+  Settings,
+  CheckSquare,
+  FolderOpen,
+  GraduationCap,
+  BookOpen,
+} from "lucide-react"
 
-const NAV_ITEMS: { label: string, view: AppView, icon: React.ElementType }[] = [
-    { label: 'Today', view: 'today', icon: Calendar },
-    { label: 'Projects', view: 'projects', icon: Folder },
-    { label: 'All Tasks', view: 'all-tasks', icon: Layers },
-    { label: 'Learning', view: 'learning', icon: GraduationCap },
-    { label: 'Journal', view: 'journal', icon: BookOpen },
-    { label: 'Notes', view: 'notes', icon: StickyNote },
-];
+import { useStore } from "../../store"
+import { format } from "date-fns"
 
-export const Sidebar: React.FC = () => {
-    const { view, navigate, recentFields, features } = useAppStore();
+export function Sidebar() {
+  const {
+    view,
+    navigate,
+    features,
+    tasks,
+    recentFields,
+  } = useStore()
 
-    // Get last 5 projects as well for the recent section
-    const recentProjects = features.slice(0, 5);
+  const todayStr = new Date().toISOString().split('T')[0]
 
-    return (
-        <aside className="w-[220px] h-full bg-sidebar flex flex-col border-r border-border-base">
-            <div className="p-4 mb-4">
-                <h1 className="text-xl font-bold text-text-base">MyTasks</h1>
-            </div>
+  const todayTasks = tasks.filter(
+    t =>
+      t.due_date?.startsWith(todayStr) &&
+      t.status !== "completed" &&
+      t.status !== "cancelled"
+  )
 
-            <nav className="flex-1 px-2 space-y-1">
-                <div className="mb-6">
-                    <p className="px-3 text-xs font-semibold text-text-muted uppercase tracking-wider mb-2">Menu</p>
-                    {NAV_ITEMS.map(({ label, view: v, icon: Icon }) => (
-                        <button
-                            key={v}
-                            onClick={() => navigate(v)}
-                            className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
-                                view === v
-                                ? 'bg-accent-light text-accent font-medium'
-                                : 'text-text-secondary hover:bg-border-light'
-                            }`}
-                        >
-                            <Icon size={18} />
-                            {label}
-                        </button>
-                    ))}
-                </div>
+  const overdueTasks = tasks.filter(t => {
+    if (
+      !t.due_date ||
+      t.status === "completed" ||
+      t.status === "cancelled"
+    ) {
+      return false
+    }
 
-                <div>
-                    <p className="px-3 text-xs font-semibold text-text-muted uppercase tracking-wider mb-2">Recent</p>
-                    <div className="space-y-1">
-                        {recentFields.map(field => (
-                            <button
-                                key={field.id}
-                                onClick={() => navigate('learning-field', field.id)}
-                                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-text-secondary hover:bg-border-light transition-colors"
-                            >
-                                <GraduationCap size={16} className="text-text-muted" />
-                                <span className="truncate">{field.name}</span>
-                                <ChevronRight size={14} className="ml-auto opacity-50" />
-                            </button>
-                        ))}
-                        {recentProjects.map(project => (
-                            <button
-                                key={project.id}
-                                onClick={() => navigate('project-detail', project.id)}
-                                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-text-secondary hover:bg-border-light transition-colors"
-                            >
-                                <Folder size={16} className="text-text-muted" />
-                                <span className="truncate">{project.name}</span>
-                                <ChevronRight size={14} className="ml-auto opacity-50" />
-                            </button>
-                        ))}
-                        {recentFields.length === 0 && recentProjects.length === 0 && (
-                            <p className="px-3 py-2 text-xs text-text-muted italic">No recent items</p>
-                        )}
-                    </div>
-                </div>
-            </nav>
+    return t.due_date < todayStr
+  })
 
-            <div className="p-4 border-t border-border-base">
+  const inProgressTasks = tasks.filter(
+    t => t.status === "in_progress"
+  ).length
+
+  return (
+    <aside className="w-52 h-full bg-sidebar border-r border-border-light flex flex-col select-none">
+
+      {/* App header */}
+      <div
+        className="h-14 flex items-center px-4 pt-2"
+        style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
+      >
+        <div
+          className="flex items-center gap-2"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          <div className="w-7 h-7 rounded-lg bg-accent flex items-center justify-center flex-shrink-0">
+            <span className="text-white text-xs font-bold">M</span>
+          </div>
+
+          <span className="font-semibold text-sm text-text-base">
+            MyTasks
+          </span>
+        </div>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-2 py-2 space-y-0.5">
+
+        {/* Today */}
+        <SidebarItem
+          icon={<Sun className="w-3.5 h-3.5" />}
+          label="Today"
+          active={view === "today"}
+          badge={
+            todayTasks.length > 0
+              ? String(todayTasks.length)
+              : overdueTasks.length > 0
+                ? `${overdueTasks.length} overdue`
+                : undefined
+          }
+          badgeClass={
+            overdueTasks.length > 0 && todayTasks.length === 0
+              ? "bg-cancelled-bg text-cancelled-fg"
+              : "bg-inprogress-bg text-inprogress-fg"
+          }
+          onClick={() => navigate("today")}
+        />
+
+        {/* All Tasks */}
+        <SidebarItem
+          icon={<CheckSquare className="w-3.5 h-3.5" />}
+          label="All Tasks"
+          active={view === "all-tasks"}
+          badge={
+            inProgressTasks > 0
+              ? String(inProgressTasks)
+              : undefined
+          }
+          badgeClass="bg-inprogress-bg text-inprogress-fg"
+          onClick={() => navigate("all-tasks")}
+        />
+
+        {/* All Projects */}
+        <SidebarItem
+          icon={<FolderOpen className="w-3.5 h-3.5" />}
+          label="All Projects"
+          active={view === "projects"}
+          badge={
+            features.length > 0
+              ? String(features.length)
+              : undefined
+          }
+          onClick={() => navigate("projects")}
+        />
+
+        <div className="my-2 mx-2 h-px bg-border-light" />
+
+        {/* Learning */}
+        <SidebarItem
+          icon={<GraduationCap className="w-3.5 h-3.5" />}
+          label="Learning"
+          active={
+            view === "learning" ||
+            view === "learning-field"
+          }
+          onClick={() => navigate("learning")}
+        />
+
+        {/* Journal */}
+        <SidebarItem
+          icon={<BookOpen className="w-3.5 h-3.5" />}
+          label="Journal"
+          active={view === "journal"}
+          onClick={() => navigate("journal")}
+        />
+
+        {(features.length > 0 || recentFields.length > 0) && (
+          <div className="mt-4">
+
+            <p className="px-2 py-1 text-xs font-medium text-text-muted uppercase tracking-wider">
+              Recent
+            </p>
+
+            <div className="space-y-0.5 mt-0.5">
+
+              {/* Recent learning fields */}
+              {recentFields.map(f => (
                 <button
-                    onClick={() => navigate('settings')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
-                        view === 'settings'
-                        ? 'bg-accent-light text-accent font-medium'
-                        : 'text-text-secondary hover:bg-border-light'
-                    }`}
+                  key={`field-${f.id}`}
+                  onClick={() =>
+                    navigate("learning-field", f.id)
+                  }
+                  className="w-full text-left px-2 py-1.5 rounded-lg text-xs text-text-secondary hover:bg-border-light hover:text-text-base transition-all flex items-center gap-1.5"
                 >
-                    <Settings size={18} />
-                    Settings
+                  <GraduationCap className="w-3 h-3 text-text-muted flex-shrink-0" />
+                  <span className="truncate">{f.name}</span>
                 </button>
+              ))}
+
+              {/* Recent projects */}
+              {features
+                .slice(0, Math.max(0, 6 - recentFields.length))
+                .map(f => (
+                  <button
+                    key={`proj-${f.id}`}
+                    onClick={() =>
+                      navigate("project-detail", f.id)
+                    }
+                    className="w-full text-left px-2 py-1.5 rounded-lg text-xs text-text-secondary hover:bg-border-light hover:text-text-base transition-all flex items-center gap-1.5"
+                  >
+                    <FolderOpen className="w-3 h-3 text-text-muted flex-shrink-0" />
+                    <span className="truncate">{f.name}</span>
+                  </button>
+                ))}
             </div>
-        </aside>
-    );
-};
+          </div>
+        )}
+      </nav>
+
+      <div className="p-2 border-t border-border-light">
+        <SidebarItem
+          icon={<Settings className="w-3.5 h-3.5" />}
+          label="Settings"
+          active={view === "settings"}
+          onClick={() => navigate("settings")}
+        />
+      </div>
+    </aside>
+  )
+}
+
+function SidebarItem({
+  icon,
+  label,
+  active,
+  badge,
+  badgeClass,
+  onClick,
+}: {
+  icon: React.ReactNode
+  label: string
+  active: boolean
+  badge?: string
+  badgeClass?: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm transition-all group ${
+        active
+          ? "bg-accent-light text-accent font-medium"
+          : "text-text-secondary hover:bg-border-light hover:text-text-base"
+      }`}
+    >
+      <span
+        className={`flex-shrink-0 ${
+          active
+            ? "text-accent"
+            : "text-text-muted group-hover:text-text-secondary"
+        }`}
+      >
+        {icon}
+      </span>
+
+      <span className="flex-1 text-left truncate">
+        {label}
+      </span>
+
+      {badge && (
+        <span
+          className={`text-xs px-1.5 py-px rounded-full ${
+            active
+              ? "bg-accent text-white"
+              : badgeClass || "bg-border-base text-text-muted"
+          }`}
+        >
+          {badge}
+        </span>
+      )}
+    </button>
+  )
+}

@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { RowDataPacket } from "mysql2";
 
 export function registerLearningTopicHandlers() {
-    ipcMain.handle('learning: topics:list', async(_, fieldId: string) => {
+    ipcMain.handle('learning:topics:list', async(_, fieldId: string) => {
         const conn = getConnection()
         const [rows] = await conn.execute<RowDataPacket[]>(`
             SELECT t.*,
@@ -22,7 +22,7 @@ export function registerLearningTopicHandlers() {
     ipcMain.handle('learning:topics:create', async(_, data: Record<string, unknown>) => {
         const conn =  getConnection()
         const id = randomUUID()
-        const now =  new Date().toISOString().slice(0, 19).replace('T', '')
+        const now =  new Date().toISOString().slice(0, 19).replace('T', ' ')
         const [posRows] = await conn.execute<RowDataPacket[]>(
             'SELECT COALESCE(MAX(position), 1) + 1 AS next_pos FROM learning_topics WHERE field_id = ?',
             [data.field_id as string]
@@ -35,7 +35,7 @@ export function registerLearningTopicHandlers() {
         const [rows] = await conn.execute<RowDataPacket[]>(`
             SELECT t.*, COUNT(s.id) AS subtopic_count, SUM(CASE WHEN s.status='completed' THEN 1 ELSE 0 END) AS completed_subtopic_count
             FROM learning_topics t LEFT JOIN learning_subtopics s ON s.topic_id= t.id
-            WHERE t.id? GROUP BY t.id`
+            WHERE t.id = ? GROUP BY t.id`
         ,[id])
         return rows [0]
     })
@@ -47,7 +47,7 @@ export function registerLearningTopicHandlers() {
         const values: (string | number | null)[] = []
         for(const f of fields) {
             if(f in data) { 
-                updates.push('${f} = ?');
+                updates.push(`${f} = ?`);
                 values.push((data[f] as string | number | null) ?? null)
             }
         }

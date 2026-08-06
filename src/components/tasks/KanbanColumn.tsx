@@ -4,12 +4,12 @@ import { Plus } from 'lucide-react'
 import type { Task, Status} from '../../types'
 import { KanbanCard } from './KanbanCard'
 
-const columnConfig: Record<Status, {label: string; className: string}> = {
-    backlog: {label: 'Backlog', className: 'bg-backlog-bg text-backlog-fg border-backlog-border'},
-    in_progress: {label: 'In Progress', className: 'bg-inprogress-bg text-inprogress-fg border-inprogress-border'},
-    on_hold: {label: 'On Hold', className: 'bg-testing-bg text-testing-fg border-testing-border'},
-    completed: {label: 'Completed', className: 'bg-completed-bg text-completed-fg border-completed-border'},
-    cancelled: {label: 'Cancelled', className: 'bg-cancelled-bg text-cancelled-fg border-cancelled-border'}
+const columnConfig: Record<Status, {label: string; className: string, headerClass: string}> = {
+    backlog: {label: 'Backlog', className: 'bg-backlog-bg/40', headerClass: 'bg-backlog-bg text-backlog-fg border-backlog-border'},
+    in_progress: {label: 'In Progress', className: 'bg-inprogress-bg/40', headerClass: 'bg-inprogress-bg text-inprogress-fg border-inprogress-border'},
+    on_hold: {label: 'On Hold', className: 'bg-onhold-bg/40', headerClass: 'bg-testing-bg text-testing-fg border-testing-border'},
+    completed: {label: 'Completed', className: 'bg-completed-bg/40', headerClass: 'bg-completed-bg text-completed-fg border-completed-border'},
+    cancelled: {label: 'Cancelled', className: 'bg-cancelled-bg/40', headerClass: 'bg-cancelled-bg text-cancelled-fg border-cancelled-border'}
 }
 
 interface Props {
@@ -26,10 +26,10 @@ export function KanbanColumn({status, tasks, onAddTask, getProjectName}: Props) 
     return (
         <div className={`flex flex-col rounded-2xl ${config.className} min-w-[240px] max-w-[280px] w-64 flex-shrink-0 transition-all ${isOver ? 'ring-2 ring-accent' : ''}`}>
             {/* Column Header */}
-            <div className={`flex items-center justify-between px-3 py-2.5 border-b ${config.className}`}>
+            <div className={`flex items-center justify-between px-3 py-2.5 border-b ${config.headerClass}`}>
                 <div className="flex items-center gap-2">
                     <span className={`font-medium text-sm ${config.className.split(' ')[0]}`}>{config.label}</span>
-                    <span className={`text-xs px-1.5 py-px rounded-full bg-white/60 ${config.className.split(' ')[0]}`}>{tasks.length}</span>
+                    <span className={`text-xs px-1.5 py-px rounded-full bg-white/60 ${config.headerClass.split(' ')[0]}`}>{tasks.length}</span>
                 </div>
                 <button
                     className={`p-0.5 rounded hover:bg-white/40 transition-colors ${config.className.split(' ')[0]}`}
@@ -42,7 +42,7 @@ export function KanbanColumn({status, tasks, onAddTask, getProjectName}: Props) 
             {/* Task Cards */}
             <div
                 ref={setNodeRef} 
-                className="flex-1"
+                className="flex-1 p-2 space-y min-h-[120px] overflow-y-auto"
             >
                 <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
                     {tasks.map(task => (

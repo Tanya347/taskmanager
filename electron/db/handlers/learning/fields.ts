@@ -9,11 +9,11 @@ export function registerLearningFieldsHandlers() {
     const [rows] = await connection.execute<RowDataPacket[]>(
       `
         SELECT f.*,
-            COUNT(DISTINCT l.id) AS topic_count
+            COUNT(DISTINCT t.id) AS topic_count,
             SUM(CASE WHEN t.status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress_count,
             COUNT(DISTINCT s.id) AS subtopic_count,
-            SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0) AS completed_subtopic_count
-        FROM learning-fields f
+            SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END) AS completed_subtopic_count
+        FROM learning_fields f
         LEFT JOIN learning_topics t ON t.field_id = f.id
         LEFT JOIN learning_subtopics s ON s.topic_id = t.id
         GROUP BY f.id

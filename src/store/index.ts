@@ -1,134 +1,389 @@
-import { create } from 'zustand';
-import { Feature, Task, LearningSubtopic } from '../types';
+import { create } from 'zustand'
+import type {
+  Feature,
+  Task,
+  TaskViewMode,
+  ViewMode,
+  DBConfig,
+  LearningSubtopic,
+} from '../types'
 
-export type AppView = 'today' | 'projects' | 'all-tasks' | 'project-detail' | 'learning' | 'learning-field' | 'journal' | 'notes' | 'settings';
-export type AllTasksViewMode = 'kanban' | 'list' | 'calendar' | 'by-project' | 'flow';
-export type ViewMode = 'gallery' | 'list' | 'kanban' | 'timeline';
-export type TaskViewMode = 'kanban' | 'list' | 'calendar';
+export type AppView =
+  | 'today'
+  | 'projects'
+  | 'all-tasks'
+  | 'project-detail'
+  | 'learning'
+  | 'learning-field'
+  | 'journal'
+  | 'notes'
+  | 'settings'
+
+export type AllTasksViewMode =
+  | 'kanban'
+  | 'list'
+  | 'calendar'
+  | 'by-project'
+  | 'flow'
 
 interface AppState {
-    dbConnected: boolean;
-    dbChecked: boolean;
-    dbError: string | null;
-    view: AppView;
-    selectedProjectId: string | null;
-    projectView: ViewMode;
-    taskView: TaskViewMode;
-    allTasksView: AllTasksViewMode;
-    projectTypeFilter: string | null;
-    drawerTaskId: string | null;
-    drawerSubtopicId: string | null;
-    features: Feature[];
-    tasks: Task[];
-    loadingFeatures: boolean;
-    loadingTasks: boolean;
-    studyingFeatures: boolean; // This looks like a typo in the spec "studyingFeatures, loadingTasks: boolean", likely meant loadingSubtopics?
-    studyingSubtopics: LearningSubtopic[];
-    recentFields: { id: string, name: string }[];
+  // Connection
+  dbConnected: boolean
+  dbChecked: boolean
+  dbError: string | null
 
-    // Actions
-    navigate: (view: AppView, id?: string | null) => void;
-    setProjectView: (view: ViewMode) => void;
-    setTaskView: (view: TaskViewMode) => void;
-    setAllTasksView: (view: AllTasksViewMode) => void;
-    setProjectTypeFilter: (filter: string | null) => void;
-    setDrawerTask: (id: string | null) => void;
-    setDrawerSubtopic: (id: string | null) => void;
-    setFeatures: (features: Feature[]) => void;
-    setTasks: (tasks: Task[]) => void;
-    setLoadingFeatures: (loading: boolean) => void;
-    setLoadingTasks: (loading: boolean) => void;
-    setStudyingSubtopics: (subtopics: LearningSubtopic[]) => void;
-    addRecentField: (id: string, name: string) => void;
-    setDbConnected: (connected: boolean, error?: string | null) => void;
-    setDbChecked: (checked: boolean) => void;
-    updateFeatureLocal: (id: string, data: Partial<Feature>) => void;
-    patchTaskLocal: (id: string, data: Partial<Task>) => void;
-    checkDB: () => Promise<void>;
-    loadFeatures: () => Promise<void>;
-    loadStudyingSubtopics: () => Promise<void>;
+  // Navigation
+  view: AppView
+  selectedProjectId: string | null
+  projectView: ViewMode
+  taskView: TaskViewMode
+  allTasksView: AllTasksViewMode
+
+  // Type filter for projects page (null = all)
+  projectTypeFilter: string | null
+
+  // Task drawer
+  drawerTaskId: string | null
+
+  // Data
+  features: Feature[]
+  tasks: Task[]
+  loadingFeatures: boolean
+  loadingTasks: boolean
+
+  // Learning
+  selectedFieldId: string | null
+  studyingSubtopics: LearningSubtopic[]
+  recentFields: { id: string; name: string }[]
+
+  loadStudyingSubtopics: () => Promise<void>
+  addRecentField: (field: { id: string; name: string }) => void
+
+  // Actions: connection
+  checkDB: () => Promise<void>
+  setDBConnected: (connected: boolean, error?: string) => void
+
+  // Actions: navigation
+  navigate: (view: AppView, id?: string) => void
+  setProjectView: (v: ViewMode) => void
+  setTaskView: (v: TaskViewMode) => void
+  setAllTasksView: (v: AllTasksViewMode) => void
+  setProjectTypeFilter: (t: string | null) => void
+  openDrawer: (taskId: string) => void
+  closeDrawer: () => void
+
+  // Actions: features/projects
+  loadFeatures: () => Promise<void>
+  createFeature: (data: Partial<Feature>) => Promise<Feature>
+  updateFeature: (
+    id: string,
+    data: Partial<Feature>
+  ) => Promise<void>
+  deleteFeature: (id: string) => Promise<void>
+  deleteFeatures: (ids: string[]) => Promise<void>
+
+  // Actions: tasks
+  loadTasks: (featureId?: string) => Promise<void>
+  createTask: (data: Partial<Task>) => Promise<Task>
+  updateTask: (
+    id: string,
+    data: Partial<Task>
+  ) => Promise<void>
+  deleteTask: (id: string) => Promise<void>
+  deleteTasks: (ids: string[]) => Promise<void>
+  moveTask: (
+    taskId: string,
+    newStatus: string
+  ) => Promise<void>
+  moveTaskToToday: (taskId: string) => Promise<void>
+  rolloverOverdueToToday: (
+    taskIds: string[]
+  ) => Promise<void>
+  patchTaskLocal: (
+    id: string,
+    data: Partial<Task>
+  ) => void
 }
 
-export const useAppStore = create<AppState>((set, get) => ({
-    dbConnected: false,
-    dbChecked: false,
-    dbError: null,
-    view: 'today',
-    selectedProjectId: null,
-    projectView: 'gallery',
-    taskView: 'kanban',
-    allTasksView: 'kanban',
-    projectTypeFilter: null,
-    drawerTaskId: null,
-    features: [],
-    tasks: [],
-    loadingFeatures: false,
-    loadingTasks: false,
-    studyingFeatures: false,
-    studyingSubtopics: [],
-    recentFields: [],
+export const useStore = create<AppState>((set, get) => ({
+  dbConnected: false,
+  dbChecked: false,
+  dbError: null,
 
-    navigate: (view, id = null) => {
-        set({ view, selectedProjectId: id, drawerTaskId: null, drawerSubtopicId: null });
-    },
-    setProjectView: (projectView) => set({ projectView }),
-    setTaskView: (taskView) => set({ taskView }),
-    setAllTasksView: (allTasksView) => set({ allTasksView }),
-    setProjectTypeFilter: (projectTypeFilter) => set({ projectTypeFilter }),
-    setDrawerTask: (drawerTaskId) => set({ drawerTaskId }),
-    setDrawerSubtopic: (drawerSubtopicId) => set({ drawerSubtopicId }),
-    setFeatures: (features) => set({ features }),
-    setTasks: (tasks) => set({ tasks }),
-    setLoadingFeatures: (loadingFeatures) => set({ loadingFeatures }),
-    setLoadingTasks: (loadingTasks) => set({ loadingTasks }),
-    setStudyingSubtopics: (studyingSubtopics) => set({ studyingSubtopics }),
-    addRecentField: (id, name) => {
-        const { recentFields } = get();
-        const filtered = recentFields.filter(f => f.id !== id);
-        const newRecent = [{ id, name }, ...filtered].slice(0, 5);
-        set({ recentFields: newRecent });
-    },
-    setDbConnected: (dbConnected, dbError = null) => set({ dbConnected, dbError }),
-    setDbChecked: (dbChecked) => set({ dbChecked }),
-    updateFeatureLocal: (id, data) => {
-        const { features } = get();
-        set({
-            features: features.map(f => f.id === id ? { ...f, ...data } : f)
-        });
-    },
-    patchTaskLocal: (id, data) => {
-        const { tasks } = get();
-        set({
-            tasks: tasks.map(t => t.id === id ? { ...t, ...data } : t)
-        });
-    },
-    checkDB: async () => {
-        try {
-            const { connected } = await window.api.config.get();
-            set({ dbChecked: true, dbConnected: connected });
-            if (connected) {
-                get().loadFeatures();
-                get().loadStudyingSubtopics();
-            }
-        } catch (e: any) {
-            set({ dbChecked: true, dbConnected: false, dbError: e.message });
-        }
-    },
-    loadFeatures: async () => {
-        set({ loadingFeatures: true });
-        try {
-            const features = await window.api.features.list();
-            set({ features, loadingFeatures: false });
-        } catch (e) {
-            set({ loadingFeatures: false });
-        }
-    },
-    loadStudyingSubtopics: async () => {
-        try {
-            const subtopics = await window.api.learning.subtopics.inProgress();
-            set({ studyingSubtopics: subtopics });
-        } catch (e) {
-            console.error('Failed to load studying subtopics', e);
-        }
+  view: 'today',
+  selectedProjectId: null,
+  projectView: 'gallery',
+  taskView: 'kanban',
+  allTasksView: 'kanban',
+  projectTypeFilter: null,
+  drawerTaskId: null,
+
+  features: [],
+  tasks: [],
+  loadingFeatures: false,
+  selectedFieldId: null,
+  studyingSubtopics: [],
+  recentFields: [],
+  loadingTasks: false,
+
+  checkDB: async () => {
+    const result = await window.api.config.get()
+
+    set({
+      dbConnected: result.connected,
+      dbChecked: true,
+    })
+
+    if (result.connected) {
+      get().loadFeatures()
+      get().loadStudyingSubtopics()
     }
-}));
+  },
+
+  setDBConnected: (connected, error) => {
+    set({
+      dbConnected: connected,
+      dbChecked: true,
+      dbError: error ?? null,
+    })
+
+    if (connected) {
+      get().loadFeatures()
+      get().loadStudyingSubtopics()
+    }
+  },
+
+  navigate: (view, id) => {
+    set({
+      view,
+      selectedProjectId:
+        view === 'project-detail'
+          ? (id ?? null)
+          : get().selectedProjectId,
+      selectedFieldId:
+        view === 'learning-field'
+          ? (id ?? null)
+          : get().selectedFieldId,
+      drawerTaskId: null,
+    })
+
+    if (view === 'project-detail' && id) {
+      get().loadTasks(id)
+    } else if (
+      view === 'all-tasks' ||
+      view === 'today'
+    ) {
+      get().loadTasks()
+      get().loadStudyingSubtopics()
+    }
+  },
+
+  addRecentField: (field) => {
+    set((s) => ({
+      recentFields: [
+        field,
+        ...s.recentFields.filter(
+          (f) => f.id !== field.id
+        ),
+      ].slice(0, 5),
+    }))
+  },
+
+  loadStudyingSubtopics: async () => {
+    try {
+      const subtopics =
+        await window.api.learning.subtopics.inProgress()
+
+      set({
+        studyingSubtopics: subtopics,
+      })
+    } catch {}
+  },
+
+  setProjectView: (v) =>
+    set({ projectView: v }),
+
+  setTaskView: (v) =>
+    set({ taskView: v }),
+
+  setAllTasksView: (v) =>
+    set({ allTasksView: v }),
+
+  setProjectTypeFilter: (t) =>
+    set({ projectTypeFilter: t }),
+
+  openDrawer: (taskId) =>
+    set({ drawerTaskId: taskId }),
+
+  closeDrawer: () =>
+    set({ drawerTaskId: null }),
+
+  loadFeatures: async () => {
+    set({ loadingFeatures: true })
+
+    try {
+      const features =
+        await window.api.features.list()
+
+      set({ features })
+    } finally {
+      set({ loadingFeatures: false })
+    }
+  },
+
+  createFeature: async (data) => {
+  const feature = await window.api.features.create(data)
+  set(s => ({ features: [feature, ...s.features] }))
+  return feature
+},
+
+updateFeature: async (id, data) => {
+  const current = get().features.find(f => f.id === id)
+  const today = new Date().toISOString().split('T')[0]
+  const enriched = { ...data }
+
+  // Implicit date tracking: assign start_date on first move to in_progress
+  if (
+    data.status === 'in_progress' &&
+    current &&
+    !current.start_date &&
+    !enriched.start_date
+  ) {
+    enriched.start_date = today
+  }
+
+  // Implicit date tracking: assign end_date (due_date) on completion/cancellation
+  if (
+    (data.status === 'completed' || data.status === 'cancelled') &&
+    current &&
+    !current.due_date &&
+    !enriched.due_date
+  ) {
+    enriched.due_date = today
+  }
+
+  await window.api.features.update(id, enriched)
+
+  set(s => ({
+    features: s.features.map(f =>
+      f.id === id ? { ...f, ...enriched } : f
+    )
+  }))
+},
+
+deleteFeature: async (id) => {
+  await window.api.features.delete(id)
+  set(s => ({
+    features: s.features.filter(f => f.id !== id)
+  }))
+},
+
+deleteFeatures: async (ids) => {
+  await window.api.features.deleteMany(ids)
+  set(s => ({
+    features: s.features.filter(f => !ids.includes(f.id))
+  }))
+},
+
+loadTasks: async (featureId) => {
+  set({ loadingTasks: true })
+
+  try {
+    const tasks = await window.api.tasks.list(featureId)
+    set({ tasks })
+  } finally {
+    set({ loadingTasks: false })
+  }
+},
+
+createTask: async (data) => {
+  const task = await window.api.tasks.create(data)
+  set(s => ({
+    tasks: [...s.tasks, task]
+  }))
+  return task
+},
+
+updateTask: async (id, data) => {
+  await window.api.tasks.update(id, data)
+
+  set(s => ({
+    tasks: s.tasks.map(t =>
+      t.id === id ? { ...t, ...data } : t
+    )
+  }))
+},
+
+deleteTask: async (id) => {
+  await window.api.tasks.delete(id)
+
+  set(s => ({
+    tasks: s.tasks.filter(t => t.id !== id)
+  }))
+},
+
+deleteTasks: async (ids) => {
+  await window.api.tasks.deleteMany(ids)
+
+  set(s => ({
+    tasks: s.tasks.filter(t => !ids.includes(t.id))
+  }))
+},
+
+moveTask: async (taskId, newStatus) => {
+  await window.api.tasks.updateStatus(taskId, newStatus as Task['status'])
+
+  set(s => ({
+    tasks: s.tasks.map(t =>
+      t.id === taskId
+        ? { ...t, status: newStatus as Task['status'] }
+        : t
+    )
+  }))
+},
+
+moveTaskToToday: async (taskId) => {
+  const today = new Date().toISOString().split('T')[0]
+
+  await window.api.tasks.update(taskId, {
+    due_date: today
+  })
+
+  set(s => ({
+    tasks: s.tasks.map(t =>
+      t.id === taskId
+        ? { ...t, due_date: today }
+        : t
+    )
+  }))
+},
+
+rolloverOverdueToToday: async (taskIds) => {
+  const today = new Date().toISOString().split('T')[0]
+
+  for (const id of taskIds) {
+    await window.api.tasks.update(id, {
+      due_date: today
+    })
+  }
+
+  set(s => ({
+    tasks: s.tasks.map(t =>
+      taskIds.includes(t.id)
+        ? { ...t, due_date: today }
+        : t
+    )
+  }))
+},
+
+// Local-only patch: no API call, just updates React state (e.g. for subtask count changes)
+patchTaskLocal: (id, data) => {
+  set(s => ({
+    tasks: s.tasks.map(t =>
+      t.id === id
+        ? { ...t, ...data }
+        : t
+    )
+  }))
+},
+}))

@@ -1,156 +1,271 @@
-import React, { useState, useEffect } from 'react';
-import { Calendar, Search, Plus, X } from 'lucide-react';
-import { format } from 'date-fns';
+import { useState, useEffect, useCallback } from 'react'
+import { Plus, Search } from 'lucide-react'
+import { format, parseISO, getMonth, getYear } from 'date-fns'
+import type { JournalEntry, JournalDateGroup } from '../types'
+import { JournalEntryCard } from '../components/journal/JournalEntryCard'
+import { JournalSearch } from '../components/journal/JournalSearch'
 
-interface JournalEntry {
-    id: string;
-    date: string;
-    title?: string;
-    color?: string;
-    content: string;
-    tags?: string[];
+const noStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
+
+export function JournalPage() {
+  const [dates, setDates] = useState<JournalDateGroup[]>([])
+  const [selectedDate, setSelectedDate] = useState<string>(
+    new Date().toISOString().split('T')[0]
+  )
+  const [entries, setEntries] = useState<JournalEntry[]>([])
+  const [searchOpen, setSearchOpen] = useState(false)
+
+  const todayStr = new Date().toISOString().split('T')[0]
+
+  const loadDates = async () => {
+    const d = await window.api.journal.listDates()
+    setDates(d as JournalDateGroup[])
+  }
+
+  const loadEntries = async (date: string) => {
+    const e = await window.api.journal.listByDate(date)
+    setEntries(e)
+  }
+
+  useEffect(() => {
+    loadDates()
+    loadEntries(selectedDate)
+  }, [])
+
+  useEffect(() => {
+    loadEntries(selectedDate)
+  }, [selectedDate])
+
+  // Cmd+K shortcut
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
+
+  const createEntry = async () => {
+    const entry = await window.api.journal.create({
+      date: selectedDate,
+      title: '',
+      tags: [],
+    })
+
+    setEntries(prev => [entry, ...prev])
+
+    if (!dates.find(d => d.date === selectedDate)) {
+      setDates(prev => [{ date: selectedDate, count: 1 }, ...prev])
+    } else {
+      setDates(prev =>
+        prev.map(d =>
+          d.date === selectedDate
+            ? { ...d, count: d.count + 1 }
+            : d
+        )
+      )
+    }
+  }
+
+  const updateEntry = async (
+    id: string,
+    data: Partial<JournalEntry>
+  ) => {
+    // Never pass undefined values — causes silent DB update failures
+    const clean: Record<string, unknown> = {}
+
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined) clean[k] = v
+    }
+
+    await window.api.journal.update(id, clean)
+
+    setEntries(prev =>
+      prev.map(e =>
+        e.id === id
+          ? { ...e, ...data }
+          : e
+      )
+    )
+  }
+
+  const deleteEntry = async (id: string) => {
+    await window.api.journal.delete(id)
+
+    setEntries(prev =>
+      prev.filter(e => e.id !== id)
+    )
+
+    await loadDates()
+  }
+
+  // Group dates by month
+  const monthGroups = dates.reduce((acc, d) => {
+    const key = `${getYear(parseISO(d.date))}-${String(
+      getMonth(parseISO(d.date)) + 1
+    ).padStart(2, '0')}`
+
+    if (!acc[key]) acc[key] = []
+
+    acc[key].push(d)
+
+    return acc
+  }, {} as Record<string, JournalDateGroup[]>)
+
+  return (
+    <div className="flex-1 flex flex-col h-full overflow-hidden">
+      {/* Header */}
+      <div
+        className="flex items-center justify-between px-6 py-3 border-b border-border-light bg-surface"
+        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+      >
+        <div className="flex items-center gap-2" style={noStyle}>
+          <h1 className="font-semibold text-text-base text-sm">
+            Journal
+          </h1>
+
+          <span className="text-xs text-text-muted">
+            {format(
+              parseISO(selectedDate),
+              'EEEE, MMMM d, yyyy'
+            )}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2" style={noStyle}>
+          <button
+            className="btn-ghost flex items-center gap-1.5 text-xs"
+            onClick={() => setSearchOpen(true)}
+          >
+            <Search className="w-3.5 h-3.5" />
+            Search
+          </button>
+
+          <button
+            className="btn-primary flex items-center gap-1.5"
+            onClick={createEntry}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            New Entry
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 flex min-h-0">
+  {/* Date sidebar */}
+  <div className="w-48 flex-shrink-0 border-r border-border-light bg-sidebar flex flex-col">
+    {/* Today shortcut */}
+    <button
+      className={`flex items-center justify-between px-3 py-2.5 border-b border-border-light text-xs font-medium transition-colors ${
+        selectedDate === todayStr
+          ? 'bg-accent-light text-accent'
+          : 'text-text-secondary hover:bg-border-light'
+      }`}
+      onClick={() => setSelectedDate(todayStr)}
+    >
+      <span>Today</span>
+
+      {dates.find(d => d.date === todayStr) && (
+        <span className="bg-accent text-white px-1.5 py-px rounded-full text-xs">
+          {dates.find(d => d.date === todayStr)?.count}
+        </span>
+      )}
+    </button>
+
+    <div className="flex-1 overflow-y-auto py-1">
+      {Object.entries(monthGroups)
+        .sort(([a], [b]) => b.localeCompare(a))
+        .map(([monthKey, monthDates]) => (
+          <div key={monthKey}>
+            <p className="px-3 py-1 text-xs font-semibold text-text-muted uppercase tracking-wide sticky top-0 bg-sidebar">
+              {format(parseISO(`${monthKey}-01`), 'MMMM yyyy')}
+            </p>
+
+            {monthDates
+              .sort((a, b) => b.date.localeCompare(a.date))
+              .map(d => (
+                <button
+                  key={d.date}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 text-xs transition-colors ${
+                    selectedDate === d.date
+                      ? 'bg-accent-light text-accent font-medium border-r-2 border-accent'
+                      : 'text-text-secondary hover:bg-border-light'
+                  }`}
+                  onClick={() => setSelectedDate(d.date)}
+                >
+                  <span>{format(parseISO(d.date), 'MMM d')}</span>
+
+                  <span
+                    className={`px-1.5 py-px rounded-full ${
+                      selectedDate === d.date
+                        ? 'bg-accent text-white'
+                        : 'bg-border-base text-text-muted'
+                    }`}
+                  >
+                    {d.count}
+                  </span>
+                </button>
+              ))}
+          </div>
+        ))}
+    </div>
+  </div>
+
+  {/* Entries area */}
+<div className="flex-1 flex flex-col overflow-hidden">
+  <div className="flex-1 overflow-y-auto p-6">
+    {entries.length === 0 ? (
+      <div className="flex flex-col items-center justify-center py-16 text-center">
+        <span className="text-4xl mb-3">📖</span>
+
+        <p className="font-medium text-text-base mb-1">
+          No entries for {format(parseISO(selectedDate), 'MMMM d')}
+        </p>
+
+        <p className="text-text-muted text-sm mb-4">
+          Capture what you learned, read, or thought about today
+        </p>
+
+        <button
+          className="btn-primary flex items-center gap-1.5"
+          onClick={createEntry}
+        >
+          <Plus className="w-3.5 h-3.5" />
+          New Entry
+        </button>
+      </div>
+    ) : (
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+        {entries.map(entry => (
+          <JournalEntryCard
+            key={entry.id}
+            entry={entry}
+            onUpdate={data => updateEntry(entry.id, data)}
+            onDelete={() => deleteEntry(entry.id)}
+          />
+        ))}
+      </div>
+    )}
+  </div>
+</div>
+    </div>
+
+    <JournalSearch
+  open={searchOpen}
+  onClose={() => setSearchOpen(false)}
+  onSelectDate={date => {
+    setSelectedDate(date)
+    setSearchOpen(false)
+  }}
+/>
+</div>
+  )
 }
 
-export const JournalPage: React.FC = () => {
-    const [dates, setDates] = useState<string[]>([]);
-    const [selectedDate, setSelectedDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
-    const [entries, setEntries] = useState<JournalEntry[]>([]);
-    const [isSearchOpen, setIsSearchOpen] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
 
-    useEffect(() => {
-        loadDates();
-        loadEntries(selectedDate);
-    }, [selectedDate]);
 
-    const loadDates = async () => {
-        const data = await window.api.journal.listDates();
-        setDates(data);
-    };
 
-    const loadEntries = async (date: string) => {
-        const data = await window.api.journal.listByDate(date);
-        setEntries(data);
-    };
-
-    const handleCreateEntry = async () => {
-        const newEntry = {
-            date: selectedDate,
-            title: 'Untitled Entry',
-            content: '',
-            tags: []
-        };
-        const created = await window.api.journal.create(newEntry);
-        setEntries(prev => [created, ...prev]);
-    };
-
-    const handleSearch = async () => {
-        const results = await window.api.journal.search(searchQuery);
-        setEntries(results);
-    };
-
-    return (
-        <div className="flex-1 overflow-hidden flex">
-            <div className="w-64 border-r border-border-base bg-sidebar/50 overflow-y-auto p-4 space-y-4">
-                <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-xs font-bold text-text-base uppercase tracking-wider">Calendar</h3>
-                    <button
-                        onClick={() => setIsSearchOpen(true)}
-                        className="p-1 hover:bg-border-light rounded transition-colors"
-                    >
-                        <Search size={14} className="text-text-secondary" />
-                    </button>
-                </div>
-                <div className="space-y-1">
-                    {dates.map(date => (
-                        <button
-                            key={date}
-                            onClick={() => setSelectedDate(date)}
-                            className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors ${selectedDate === date ? 'bg-accent-light text-accent font-medium' : 'text-text-secondary hover:bg-border-light'}`}
-                        >
-                            {format(new Date(date), 'MMM d, yyyy')}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
-                <header className="flex items-center justify-between">
-                    <div>
-                        <h1 className="text-3xl font-bold text-text-base">{format(new Date(selectedDate), 'MMMM d, yyyy')}</h1>
-                    </div>
-                    <button
-                        onClick={handleCreateEntry}
-                        className="btn-primary flex items-center gap-2"
-                    >
-                        <Plus size={16} />
-                        New Entry
-                    </button>
-                </header>
-
-                <div className="space-y-4">
-                    {entries.map(entry => (
-                        <div key={entry.id} className="card p-4 space-y-3">
-                            <div className="flex items-center justify-between">
-                                <input
-                                    className="text-lg font-bold text-text-base outline-none bg-transparent w-full"
-                                    value={entry.title}
-                                    onChange={async (e) => {
-                                        await window.api.journal.update(entry.id, { title: e.target.value });
-                                    }}
-                                />
-                                <div className="flex items-center gap-2">
-                                    <div className="flex gap-1">
-                                        {entry.tags?.map(tag => (
-                                            <span key={tag} className="text-[10px] px-1.5 py-0.5 rounded-full bg-border-light text-text-secondary">{tag}</span>
-                                        ))}
-                                    </div>
-                                    <button className="p-1 hover:text-cancelled-fg transition-colors">
-                                        <Trash2 size={14} />
-                                    </button>
-                                </div>
-                            </div>
-                            <div className="text-sm text-text-base leading-relaxed">
-                                {entry.content}
-                            </div>
-                        </div>
-                    ))}
-                    {entries.length === 0 && (
-                        <div className="py-20 text-center text-text-muted text-sm">
-                            No entries for this date.
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {isSearchOpen && (
-                <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-surface w-full max-w-xl rounded-2xl shadow-modal p-6 space-y-4">
-                        <div className="flex items-center justify-between">
-                            <h2 className="text-lg font-bold text-text-base">Search Journal</h2>
-                            <button onClick={() => setIsSearchOpen(false)}><X size={20} /></button>
-                        </div>
-                        <div className="flex gap-2">
-                            <input
-                                className="input-base flex-1"
-                                value={searchQuery}
-                                onChange={e => setSearchQuery(e.target.value)}
-                                onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                                placeholder="Search entries..."
-                            />
-                            <button onClick={handleSearch} className="btn-primary px-4">Search</button>
-                        </div>
-                        <div className="max-h-96 overflow-y-auto space-y-2">
-                            {entries.map(entry => (
-                                <div key={entry.id} className="p-3 rounded-lg hover:bg-border-light cursor-pointer transition-colors" onClick={() => { setSelectedDate(entry.date); setIsSearchOpen(false); }}>
-                                    <p className="text-sm font-medium truncate">{entry.title}</p>
-                                    <p className="text-[10px] text-text-muted">{entry.date}</p>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-};

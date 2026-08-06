@@ -23,7 +23,7 @@ export function registerLearningFlowchartHandlers() {
         const [existing] = await conn.execute<RowDataPacket[]>(
             'SELECT id FROM learning_flowcharts WHERE topic_id = ?', [topicId]
         )
-        const now = new Date().toISOString().slice(0, 19).replace('T', '')
+        const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
         if((existing as RowDataPacket[]).length > 0) {
             await conn.execute(
                 'UPDATE learning_flowcharts SET nodes = ?, edges = ?, updated_at = ? WHERE topic_id = ?',

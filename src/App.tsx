@@ -1,8 +1,8 @@
 import { useEffect, Component, type ReactNode } from "react";
-import { useAppStore } from './store'
+import { useStore } from './store'
 import { Sidebar } from './components/layout/Sidebar'
 import { TodayPage } from './pages/TodayPage'
-import { NotesPage } from './pages/NotesPage'
+// import { NotesPage } from './pages/NotesPage'
 import { LearningPage } from './pages/LearningPage'
 import { LearningFieldPage } from './pages/LearningFieldPage'
 import { JournalPage } from './pages/JournalPage'
@@ -39,7 +39,7 @@ class ErrorBoundary extends Component<
 }
 
 function AppInner() {
-    const { dbConnected, dbChecked, view, drawerTaskId, checkDB } = useAppStore()
+    const { dbConnected, dbChecked, view, drawerTaskId, checkDB } = useStore()
 
     useEffect(() => {
         checkDB()
@@ -71,7 +71,7 @@ function AppInner() {
                 {view === 'learning' && <LearningPage />}
                 {view === 'learning-field' && <LearningFieldPage />}
                 {view === 'journal' && <JournalPage />}
-                {view === 'notes' && <NotesPage />}
+                {/* {view === 'notes' && <NotesPage />} */}
                 {view === 'projects' && <ProjectsPage />}
                 {view === 'all-tasks' && <AllTasksPage />}
                 {view === 'project-detail' && <ProjectDetailPage />}
@@ -80,7 +80,6 @@ function AppInner() {
             </main>
 
             {drawerTaskId && <TaskDrawer />}
-            {useAppStore(state => state.drawerSubtopicId) && <SubtopicDrawer />}
         </div>
     )
 }

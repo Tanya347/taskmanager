@@ -1,134 +1,367 @@
-import React, { useState } from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
-import { Feature, Priority, Category, Status } from '../../types';
-import { X } from 'lucide-react';
+import * as Dialog from '@radix-ui/react-dialog'
+import { X, AlertCircle } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import type { Feature } from '../../types'
+import {
+  FEATURE_STATUSES,
+  PRIORITIES,
+  CATEGORIES,
+} from '../../types'
+import { useStore } from '../../store'
+
+const Req = () => (
+  <span className="text-cancelled-fg ml-0.5">*</span>
+)
 
 interface Props {
-    isOpen: boolean;
-    onClose: () => void;
-    feature?: Feature;
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  feature?: Feature | null
 }
 
-export const FeatureModal: React.FC<Props> = ({ isOpen, onClose, feature }) => {
-    const [data, setData] = useState<Partial<Feature>>(feature || {
+const COLORS = [
+  '#A8C5E8',
+  '#A8E8B5',
+  '#E8D5A8',
+  '#C5A8E8',
+  '#E8A8A8',
+  '#A8E8E8',
+  '#E8C5A8',
+  '#B8E8A8',
+]
+
+export function FeatureModal({
+  open,
+  onOpenChange,
+  feature,
+}: Props) {
+  const { createFeature, updateFeature } = useStore()
+
+  const [form, setForm] = useState({
+    name: '',
+    description: '',
+    status: 'backlog',
+    category: 'work',
+    priority: 'medium',
+    start_date: '',
+    due_date: '',
+    color: '',
+  })
+
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (feature) {
+      setForm({
+        name: feature.name,
+        description: feature.description ?? '',
+        status: feature.status,
+        category: feature.category,
+        priority: feature.priority,
+        start_date: feature.start_date ?? '',
+        due_date: feature.due_date ?? '',
+        color: feature.color ?? '',
+      })
+    } else {
+      setForm({
         name: '',
         description: '',
         status: 'backlog',
+        category: 'work',
         priority: 'medium',
-        category: 'side_project',
-    });
+        start_date: '',
+        due_date: '',
+        color: '',
+      })
+    }
 
-    const handleSave = async () => {
-        if (!data.name) return;
-        if (feature) {
-            await window.api.features.update(feature.id, data);
-        } else {
-            await window.api.features.create(data);
-        }
-        window.dispatchEvent(new Event('features-updated'));
-        onClose();
-    };
+    setErrors({})
+  }, [feature, open])
 
-    return (
-        <Dialog.Root open={isOpen} onOpenChange={onClose}>
-            <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 bg-black/20 backdrop-blur-sm z-[100]" />
-                <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-surface rounded-2xl shadow-modal z-[101] overflow-hidden">
-                    <div className="flex items-center justify-between p-4 border-b border-border-light">
-                        <Dialog.Title className="font-bold text-text-base">
-                            {feature ? 'Edit Project' : 'New Project'}
-                        </Dialog.Title>
-                        <button onClick={onClose} className="p-1 hover:bg-canvas rounded-lg transition-colors">
-                            <X size={18} className="text-text-secondary" />
-                        </button>
-                    </div>
+  const validate = () => {
+    const e: Record<string, string> = {}
 
-                    <div className="p-6 space-y-4">
-                        <div className="space-y-2">
-                            <label className="text-xs font-semibold text-text-secondary uppercase">Project Name</label>
-                            <input
-                                className="input-base"
-                                value={data.name}
-                                onChange={e => setData({...data, name: e.target.value})}
-                                placeholder="Enter project name..."
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <label className="text-xs font-semibold text-text-secondary uppercase">Description</label>
-                            <textarea
-                                className="input-base h-24 resize-none"
-                                value={data.description}
-                                onChange={e => setData({...data, description: e.target.value})}
-                                placeholder="What is this project about?"
-                            />
-                        </div>
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-xs font-semibold text-text-secondary uppercase">Status</label>
-                                <select
-                                    className="input-base"
-                                    value={data.status}
-                                    onChange={e => setData({...data, status: e.target.value as Status})}
-                                >
-                                    <option value="backlog">Backlog</option>
-                                    <option value="in_progress">In Progress</option>
-                                    <option value="completed">Completed</option>
-                                    <option value="on_hold">On Hold</option>
-                                    <option value="cancelled">Cancelled</option>
-                                </select>
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-xs font-semibold text-text-secondary uppercase">Priority</label>
-                                <select
-                                    className="input-base"
-                                    value={data.priority}
-                                    onChange={e => setData({...data, priority: e.target.value as Priority})}
-                                >
-                                    <option value="low">Low</option>
-                                    <option value="medium">Medium</option>
-                                    <option value="high">High</option>
-                                    <option value="urgent">Urgent</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div className="space-y-2">
-                            <label className="text-xs font-semibold text-text-secondary uppercase">Category</label>
-                            <select
-                                className="input-base"
-                                value={data.category}
-                                onChange={e => setData({...data, category: e.target.value as Category})}
-                            >
-                                <option value="learning">Learning</option>
-                                <option value="side_project">Side Project</option>
-                                <option value="other">Other</option>
-                                <option value="chore">Chore</option>
-                            </select>
-                        </div>
-                        <div className="space-y-2">
-                            <label className="text-xs font-semibold text-text-secondary uppercase">Color</label>
-                            <div className="flex gap-2">
-                                {['#7868EE', '#F87171', '#4ADE80', '#FACC15', '#60A5FA', '#C084FC', '#E2DDD5'].map(color => (
-                                    <button
-                                        key={color}
-                                        onClick={() => setData({...data, color})}
-                                        className={`w-6 h-6 rounded-full border-2 transition-transform hover:scale-110 ${data.color === color ? 'border-text-base scale-110' : 'border-transparent'}`}
-                                        style={{ backgroundColor: color }}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    </div>
+    if (!form.name.trim())
+      e.name = 'Project name is required'
 
-                    <div className="p-4 bg-canvas border-t border-border-light flex justify-end gap-3">
-                        <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-text-secondary hover:text-text-base transition-colors">
-                            Cancel
-                        </button>
-                        <button onClick={handleSave} className="btn-primary px-6">
-                            Save Project
-                        </button>
-                    </div>
-                </Dialog.Content>
-            </Dialog.Portal>
-        </Dialog.Root>
-    );
-};
+    return e
+  }
+
+  const handleSubmit = async (
+    e: React.FormEvent
+  ) => {
+    e.preventDefault()
+
+    const errs = validate()
+
+    if (Object.keys(errs).length) {
+      setErrors(errs)
+      return
+    }
+
+    setSaving(true)
+
+    try {
+      const data: Partial<
+        import('../../types').Feature
+      > = {
+        ...form,
+        status: form.status as import('../../types').Status,
+        category: form.category as import('../../types').Category,
+        priority: form.priority as import('../../types').Priority,
+        description: form.description || undefined,
+        start_date: form.start_date || undefined,
+        due_date: form.due_date || undefined,
+        color: form.color || undefined,
+      }
+
+      if (feature) {
+        await updateFeature(feature.id, data)
+      } else {
+        await createFeature(data)
+      }
+
+      onOpenChange(false)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={onOpenChange}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 animate-fade-in" />
+
+        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg bg-surface rounded-2xl shadow-modal z-50 animate-fade-in overflow-hidden">
+
+          {/* Header */}
+
+          <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
+            <Dialog.Title className="font-semibold text-text-base">
+              {feature ? 'Edit Project' : 'New Project'}
+            </Dialog.Title>
+
+            <Dialog.Close className="p-1 rounded-lg hover:bg-canvas text-text-muted hover:text-text-base transition-colors">
+              <X className="w-4 h-4" />
+            </Dialog.Close>
+          </div>
+
+          <form
+            onSubmit={handleSubmit}
+            className="p-6 space-y-4 max-h-[70vh] overflow-y-auto"
+          >
+            {/* Name */}
+
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">
+                Name <Req />
+              </label>
+
+              <input
+                className={`input-base ${
+                  errors.name
+                    ? 'border-cancelled-fg ring-1 ring-cancelled-fg/30'
+                    : ''
+                }`}
+                placeholder="Project name…"
+                value={form.name}
+                onChange={(e) => {
+                  setForm((f) => ({
+                    ...f,
+                    name: e.target.value,
+                  }))
+
+                  if (errors.name) {
+                    setErrors((ev) => ({
+                      ...ev,
+                      name: '',
+                    }))
+                  }
+                }}
+                autoFocus
+              />
+
+              {errors.name && (
+                <p className="flex items-center gap-1 mt-1 text-xs text-cancelled-fg">
+                  <AlertCircle className="w-3 h-3" />
+                  {errors.name}
+                </p>
+              )}
+            </div>
+
+            {/* Description */}
+
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">
+                Description
+              </label>
+
+              <textarea
+                className="input-base resize-none"
+                rows={2}
+                placeholder="Optional description…"
+                value={form.description}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    description: e.target.value,
+                  }))
+                }
+              />
+            </div>
+
+            {/* Status + Category */}
+
+            <div className="grid grid-cols-2 gap-3">
+              <SelectField
+                label="Status"
+                value={form.status}
+                onChange={(v) =>
+                  setForm((f) => ({
+                    ...f,
+                    status: v,
+                  }))
+                }
+                options={FEATURE_STATUSES.map((s) => ({
+                  value: s.value,
+                  label: s.label,
+                }))}
+              />
+
+              <SelectField
+                label="Type"
+                required
+                value={form.category}
+                onChange={(v) =>
+                  setForm((f) => ({
+                    ...f,
+                    category: v,
+                  }))
+                }
+                options={CATEGORIES.map((c) => ({
+                  value: c.value,
+                  label: `${c.label}`,
+                }))}
+              />
+            </div>
+
+            {/* Priority */}
+
+            <SelectField
+              label="Priority"
+              value={form.priority}
+              onChange={(v) =>
+                setForm((f) => ({
+                  ...f,
+                  priority: v,
+                }))
+              }
+              options={PRIORITIES.map((p) => ({
+                value: p.value,
+                label: p.label,
+              }))}
+            />
+
+            {/* Start Date + End Date */}
+
+            <div className="grid grid-cols-2 gap-3">
+
+              <div>
+                <label className="block text-xs font-medium text-text-secondary mb-1">
+                  Start Date
+                </label>
+
+                <input
+                  type="date"
+                  className="input-base"
+                  value={form.start_date}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      start_date: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-text-secondary mb-1">
+                  End Date
+                </label>
+
+                <input
+                  type="date"
+                  className="input-base"
+                  value={form.due_date}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      due_date: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+
+            </div>
+
+            {/* Color */}
+            <div>
+              <label className='block text-xs font-medium text-text-secondary mb-1'>
+                  Accent Color
+              </label>
+              <div className="flex gap-2">
+                {COLORS.map(c => (
+                  <button 
+                    key={c}
+                    type="button"
+                    className={`w-6 h-6 rounded-full transition-all ${form.color === c ? 'rind-2 ring-offset-1 ring-accent scale-110' : 'hover:scale-110'}`}
+                    style={{ backgroundColor: c}}
+                    onClick={() => setForm(f => ({ ...f, color: f.color === c ? '' : c}))}
+                  />
+                ))}
+              </div>
+            </div>
+            <p className='text-xs text-muted pt-1'>
+              <span className='text-cancelled-fg'>*</span> Name is required . All other fields are optional
+            </p>
+          </form>
+
+          <div className="flex gap-2 justify-end px-6 py-4 border-t border-border-light">
+            <Dialog.Close className='btn-secondary'>Cancel</Dialog.Close>
+            <button type="submit" form="" className='btn-primary' disabled={saving} onClick={handleSubmit}>
+              {saving ? 'Saving...' : feature ? 'Save changes' : 'Create Project'}
+            </button>
+          </div>
+
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+function SelectField({label, value, onChange, options, required}: {
+  label: string
+  value: string
+  onChange: (v:string) => void
+  options: { value: string, label: string }[]
+  required?: boolean
+}) {
+  return (
+    <div>
+      <label className='block text-xs font-medium text-text-secondary mb-1'>
+        {label}{required && <span className='text-cancelled-fg ml-0.5'>*</span>}
+      </label>
+      <select
+        className='input-base'
+        value={value}
+        onChange={e => onChange(e.target.value)}
+      >
+        {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  )
+}

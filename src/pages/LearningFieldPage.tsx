@@ -1,124 +1,450 @@
-import React, { useState, useEffect } from 'react';
-import { ChevronLeft, Trash2, Plus } from 'lucide-react';
-import { useAppStore } from '../store';
-import { TopicAccordian } from '../components/learning/TopicAccordian';
-import { SubtopicKanban } from '../components/learning/SubtopicKanban';
-import { SubtopicCalendar } from '../components/learning/SubtopicCalendar';
-import { TopicMindMap } from '../components/learning/TopicMindMap';
+import { useState, useEffect } from 'react'
+import {
+  ArrowLeft,
+  Layers,
+  Kanban,
+  Calendar,
+  Plus,
+  Pencil,
+  RefreshCw,
+} from 'lucide-react'
 
-export const LearningFieldPage: React.FC = () => {
-    const {
-        selectedProjectId,
-        navigate,
-        addRecentField
-    } = useAppStore();
-    const [field, setField] = useState<any>(null);
-    const [topics, setTopics] = useState<any[]>([]);
-    const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
-    const [subtopicView, setSubtopicView] = useState<'status' | 'calendar' | 'mindmap'>('status');
+import { useStore } from '../store'
+import type {
+  LearningField,
+  LearningTopic,
+  LearningSubtopic,
+} from '../types'
 
-    useEffect(() => {
-        if (selectedProjectId) {
-            window.api.learning.fields.get(selectedProjectId).then(f => {
-                setField(f);
-                addRecentField(f.id, f.name);
-                window.api.learning.topics.list(f.id).then(setTopics);
-            });
-        }
-    }, [selectedProjectId]);
+import { TopicAccordion } from '../components/learning/TopicAccordian'
+import { SubtopicKanban } from '../components/learning/SubtopicKanban'
+import { SubtopicCalendar } from '../components/learning/SubtopicCalendar'
+import { SubtopicDrawer } from '../components/learning/SubtopicDrawer'
+import { TopicMindMap } from '../components/learning/TopicMindMap'
+import { FieldModal } from '../components/learning/FieldModal'
 
-    if (!field) return <div className="p-8 text-text-secondary">Field not found</div>;
+type FieldView = 'topics' | 'status' | 'calendar'
 
+const noStyle = {
+  WebkitAppRegion: 'no-drag',
+} as React.CSSProperties
+
+export function LearningFieldPage() {
+  const {
+    selectedFieldId,
+    navigate,
+    loadStudyingSubtopics,
+    addRecentField,
+  } = useStore()
+
+  const [field, setField] = useState<LearningField | null>(null)
+  const [topics, setTopics] = useState<LearningTopic[]>([])
+  const [subtopicsMap, setSubtopicsMap] = useState<
+    Record<string, LearningSubtopic[]>
+  >({})
+  const [allSubtopics, setAllSubtopics] = useState<LearningSubtopic[]>([])
+  const [view, setView] = useState<FieldView>('topics')
+  const [drawerSub, setDrawerSub] = useState<LearningSubtopic | null>(null)
+  const [mindMapTopic, setMindMapTopic] = useState<LearningTopic | null>(null)
+
+  const [editFieldOpen, setEditFieldOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  const [addTopicMode, setAddTopicMode] = useState(false)
+  const [newTopicName, setNewTopicName] = useState('')
+
+  const load = async () => {
+    if (!selectedFieldId) return
+
+    setLoading(true)
+
+    try {
+      const [fieldData, topicData, allSubs] = await Promise.all([
+        window.api.learning.fields.get(selectedFieldId),
+        window.api.learning.topics.list(selectedFieldId),
+        window.api.learning.subtopics.listByField(selectedFieldId),
+      ])
+
+      setField(fieldData)
+
+      if (fieldData) {
+        addRecentField({
+          id: fieldData.id,
+          name: fieldData.name,
+        })
+      }
+
+      setTopics(topicData)
+      setAllSubtopics(allSubs)
+
+      // Build subtopics map by topic
+      const map: Record<string, LearningSubtopic[]> = {}
+
+      for (const t of topicData) {
+        map[t.id] = allSubs.filter(s => s.topic_id === t.id)
+      }
+
+      setSubtopicsMap(map)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    load()
+  }, [selectedFieldId])
+
+  const addTopic = async () => {
+    if (!newTopicName.trim() || !selectedFieldId) return
+
+    const topic = await window.api.learning.topics.create({
+      field_id: selectedFieldId,
+      name: newTopicName.trim(),
+    })
+
+    setTopics(prev => [...prev, topic])
+    setSubtopicsMap(prev => ({
+      ...prev,
+      [topic.id]: [],
+    }))
+
+    setNewTopicName('')
+    setAddTopicMode(false)
+  }
+
+  const updateTopic = async (
+    id: string,
+    data: Partial<LearningTopic>
+  ) => {
+    await window.api.learning.topics.update(id, data)
+
+    setTopics(prev =>
+      prev.map(t =>
+        t.id === id
+          ? { ...t, ...data }
+          : t
+      )
+    )
+  }
+
+  const deleteTopic = async (id: string) => {
+    await window.api.learning.topics.delete(id)
+
+    setTopics(prev =>
+      prev.filter(t => t.id !== id)
+    )
+
+    setSubtopicsMap(prev => {
+      const m = { ...prev }
+      delete m[id]
+      return m
+    })
+
+    setAllSubtopics(prev =>
+      prev.filter(s => s.topic_id !== id)
+    )
+  }
+
+  const addSubtopic = async (
+    topicId: string,
+    name: string
+  ) => {
+    const sub = await window.api.learning.subtopics.create({
+      topic_id: topicId,
+      name,
+    })
+
+    setSubtopicsMap(prev => ({
+      ...prev,
+      [topicId]: [...(prev[topicId] ?? []), sub],
+    }))
+
+    setAllSubtopics(prev => [...prev, sub])
+  }
+
+  const updateSubtopic = async (
+    id: string,
+    data: Partial<LearningSubtopic>
+  ) => {
+    await window.api.learning.subtopics.update(id, data)
+
+    const update = (arr: LearningSubtopic[]) =>
+      arr.map(s =>
+        s.id === id
+          ? { ...s, ...data }
+          : s
+      )
+
+    setAllSubtopics(update)
+
+    setSubtopicsMap(prev => {
+      const m = { ...prev }
+
+      for (const k of Object.keys(m)) {
+        m[k] = update(m[k])
+      }
+
+      return m
+    })
+
+    if (drawerSub?.id === id) {
+      setDrawerSub(s =>
+        s
+          ? { ...s, ...data }
+          : s
+      )
+    }
+
+    if (data.status) {
+      loadStudyingSubtopics()
+    }
+  }
+
+  const deleteSubtopic = async (
+    id: string,
+    topicId: string
+  ) => {
+    await window.api.learning.subtopics.delete(id)
+
+    setSubtopicsMap(prev => ({
+      ...prev,
+      [topicId]: (prev[topicId] ?? []).filter(
+        s => s.id !== id
+      ),
+    }))
+
+    setAllSubtopics(prev =>
+      prev.filter(s => s.id !== id)
+    )
+
+    if (drawerSub?.id === id) {
+      setDrawerSub(null)
+    }
+
+    loadStudyingSubtopics()
+  }
+
+  const saveField = async (
+    data: Partial<LearningField>
+  ) => {
+    if (!selectedFieldId) return
+
+    await window.api.learning.fields.update(
+      selectedFieldId,
+      data
+    )
+
+    setField(prev =>
+      prev
+        ? { ...prev, ...data }
+        : prev
+    )
+  }
+
+  if (!field) {
     return (
-        <div className="flex-1 overflow-hidden flex flex-col">
-            <header className="p-6 border-b border-border-base bg-surface flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <button
-                        onClick={() => navigate('learning')}
-                        className="p-2 hover:bg-border-light rounded-lg transition-colors"
-                    >
-                        <ChevronLeft size={20} />
-                    </button>
-                    <div>
-                        <h1 className="text-2xl font-bold text-text-base">{field.name}</h1>
-                        <p className="text-text-secondary text-sm">{field.description}</p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-3">
-                    <button
-                        className="p-2 hover:bg-border-light rounded-lg transition-colors text-text-secondary"
-                        onClick={() => {}}
-                    >
-                        <Trash2 size={18} />
-                    </button>
-                    <button
-                        onClick={() => {}}
-                        className="btn-primary flex items-center gap-2"
-                    >
-                        <Plus size={16} />
-                        New Topic
-                    </button>
-                </div>
-            </header>
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
+        {loading ? (
+          <RefreshCw className="w-5 h-5 animate-spin" />
+        ) : (
+          'Field not found'
+        )}
+      </div>
+    )
+  }
 
-            <div className="flex-1 overflow-hidden flex">
-                <div className="w-72 border-r border-border-base bg-sidebar/50 overflow-y-auto p-4 space-y-2">
-                    {topics.map(topic => (
-                        <TopicAccordian
-                            key={topic.id}
-                            topic={topic}
-                            isSelected={selectedTopicId === topic.id}
-                            onClick={() => setSelectedTopicId(topic.id)}
-                        />
-                    ))}
-                </div>
+  const mindMapSubtopics =
+    mindMapTopic
+      ? (subtopicsMap[mindMapTopic.id] ?? [])
+      : []
 
-                <div className="flex-1 overflow-y-auto p-6 space-y-6">
-                    {!selectedTopicId ? (
-                        <div className="h-full flex items-center justify-center text-text-muted">
-                            <p className="text-sm">Select a topic to view subtopics</p>
-                        </div>
-                    ) : (
-                        <>
-                            <div className="flex items-center justify-between mb-6">
-                                <h2 className="text-xl font-bold text-text-base">
-                                    {topics.find(t => t.id === selectedTopicId)?.name}
-                                </h2>
-                                <div className="flex bg-border-light p-1 rounded-lg">
-                                    <button
-                                        onClick={() => setSubtopicView('status')}
-                                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${subtopicView === 'status' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary'}`}
-                                    >
-                                        Status
-                                    </button>
-                                    <button
-                                        onClick={() => setSubtopicView('calendar')}
-                                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${subtopicView === 'calendar' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary'}`}
-                                    >
-                                        Calendar
-                                    </button>
-                                    <button
-                                        onClick={() => setSubtopicView('mindmap')}
-                                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${subtopicView === 'mindmap' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary'}`}
-                                    >
-                                        Mind Map
-                                    </button>
-                                </div>
-                            </div>
+  return (
+    <div className="flex-1 flex flex-col h-full overflow-hidden">
 
-                            {subtopicView === 'status' && (
-                                <SubtopicKanban topicId={selectedTopicId} />
-                            )}
-                            {subtopicView === 'calendar' && (
-                                <SubtopicCalendar topicId={selectedTopicId} />
-                            )}
-                            {subtopicView === 'mindmap' && (
-                                <TopicMindMap topicId={selectedTopicId} />
-                            )}
-                        </>
-                    )}
-                </div>
+      {/* Header */}
+
+      <div
+        className="px-6 py-4 border-b border-border-light bg-surface"
+        style={{
+          WebkitAppRegion: 'drag',
+        } as React.CSSProperties}
+      >
+        <div
+          className="flex items-start gap-3"
+          style={noStyle}
+        >
+          <button
+            className="p-1.5 rounded-lg hover:bg-canvas text-text-muted mt-0.5"
+            onClick={() => navigate('learning')}
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              {field.color && (
+                <div
+                  className="w-3 h-3 rounded-full flex-shrink-0"
+                  style={{
+                    backgroundColor: field.color,
+                  }}
+                />
+              )}
+
+              <h1 className="font-bold text-text-base text-xl truncate">
+                {field.name}
+              </h1>
+
+              <button
+                className="p-1 rounded hover:bg-canvas text-text-muted"
+                onClick={() =>
+                  setEditFieldOpen(true)
+                }
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+
+              {loading && (
+                <RefreshCw className="w-3.5 h-3.5 text-text-muted animate-spin" />
+              )}
             </div>
-        </div>
-    );
-};
+
+            {field.description && (
+              <p className="text-sm text-text-secondary mt-0.5">
+                {field.description}
+              </p>
+            )}
+
+            <div className="flex items-center gap-3 mt-1 text-xs text-text-muted">
+                <span>{topics.length}</span>
+                <span>{allSubtopics.length}</span>
+                {allSubtopics.filter(s => s.status === 'in_progress').length > 0 && (
+                    <span className='text-inprogress-fg font-medium'>
+                        {allSubtopics.filter(s => s.status === 'in_progress').length} in progress
+                    </span>
+                )}
+            </div>
+            </div>
+            </div>
+            </div>
+
+            <div className="flex items-center justify-between px-6 py-2 border-b border-border-light bg-surface">
+            <div className="flex items-center gap-1 bg-canvas rounded-lg p-0.5">
+                {(
+                [
+                    {
+                    key: 'topics',
+                    icon: <Layers className="w-3.5 h-3.5" />,
+                    label: 'Topics',
+                    },
+                    {
+                    key: 'status',
+                    icon: <Kanban className="w-3.5 h-3.5" />,
+                    label: 'Status',
+                    },
+                    {
+                    key: 'calendar',
+                    icon: <Calendar className="w-3.5 h-3.5" />,
+                    label: 'Calendar',
+                    },
+                ] as const
+                ).map(v => (
+                <button
+                    key={v.key}
+                    onClick={() => setView(v.key)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-all ${
+                    view === v.key
+                        ? 'bg-surface shadow-soft text-text-base'
+                        : 'text-text-muted hover:text-text-base'
+                    }`}
+                >
+                    {v.icon}
+                    {v.label}
+                </button>
+                ))}
+            </div>
+            </div>
+
+            {/* Content */}
+
+            <div className="flex-1 overflow-hidden">
+            {view === 'topics' && (
+                <div className="h-full overflow-y-auto p-6">
+                <TopicAccordion
+                    topics={topics}
+                    subtopicsMap={subtopicsMap}
+                    onAddSubtopic={addSubtopic}
+                    onUpdateSubtopic={updateSubtopic}
+                    onDeleteSubtopic={deleteSubtopic}
+                    onOpenSubtopic={setDrawerSub}
+                    onOpenMindMap={t => setMindMapTopic(t)}
+                    onUpdateTopic={updateTopic}
+                    onDeleteTopic={deleteTopic}
+                    onAddTopic={() => setAddTopicMode(true)}
+                />
+
+                {addTopicMode && (
+                    <div className="mt-2 flex items-center gap-2 px-4 py-2.5 bg-surface rounded-xl border border-border-base">
+                    <input
+                        autoFocus
+                        className="flex-1 text-sm bg-transparent outline-none border-b border-accent"
+                        placeholder="Topic name..."
+                        value={newTopicName}
+                        onChange={e => setNewTopicName(e.target.value)}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter') addTopic()
+                            if (e.key === 'Escape') setAddTopicMode(false)
+                        }}
+                        onBlur={() => {
+                            if (!newTopicName.trim()) {
+                                setAddTopicMode(false)
+                            }
+                        }}
+                    />
+                    </div>
+                )}
+                </div>
+            )}
+
+            {view === 'status' && (
+                <div className="h-full p-4 overflow-x-auto">
+                <SubtopicKanban
+                    subtopics={allSubtopics}
+                    onUpdateSubtopic={updateSubtopic}
+                    onOpenSubtopic={setDrawerSub}
+                />
+                </div>
+            )}
+
+            {view === 'calendar' && (
+                <SubtopicCalendar
+                subtopics={allSubtopics}
+                onOpenSubtopic={setDrawerSub}
+                />
+            )}
+            </div>
+
+            {drawerSub && (
+            <SubtopicDrawer
+                subtopic={drawerSub}
+                onClose={() => setDrawerSub(null)}
+                onChange={data => updateSubtopic(drawerSub.id, data)}
+            />
+            )}
+
+            <TopicMindMap
+            open={!!mindMapTopic}
+            onOpenChange={o => !o && setMindMapTopic(null)}
+            topic={mindMapTopic}
+            subtopics={mindMapSubtopics}
+            />
+
+            <FieldModal
+            open={editFieldOpen}
+            onOpenChange={setEditFieldOpen}
+            field={field}
+            onSave={saveField}
+            />
+            </div>
+  )
+}

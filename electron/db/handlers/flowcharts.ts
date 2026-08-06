@@ -23,7 +23,7 @@ export function registerFlowchartHandlers() {
         const [existing] = await conn.execute<RowDataPacket[]>(
             'SELECT id FROM flowcharts WHERE date = ?', [date]
         )
-        const now = new Date().toISOString().slice(0, 19).replace('T', '')
+        const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
         if((existing as RowDataPacket[]).length > 0) {
             await conn.execute(
                 'UPDATE flowcharts SET nodes = ?, edges = ?, updated_at = ? WHERE date = ?',

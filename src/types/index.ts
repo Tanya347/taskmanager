@@ -111,18 +111,18 @@ export interface DBConfig {
 // All statuses (tasks)
 export const STATUSES: {value: Status, label: string}[] = [
     { value: 'backlog', label: 'Backlog' },
-    { value: 'in-progress', label: 'In Progress' },
+    { value: 'in_progress', label: 'In Progress' },
     { value: 'completed', label: 'Completed' },
-    { value: 'on-hold', label: 'On Hold' },
+    { value: 'on_hold', label: 'On Hold' },
     { value: 'cancelled', label: 'Cancelled' }
 ]
 
 // Feature statuses only (no task-specific ones)
 export const FEATURE_STATUSES: { value: Status, label: string}[] = [
     {value: 'backlog', label: 'Backlog'},
-    {value: 'in-progress', label: 'In Progress'},
+    {value: 'in_progress', label: 'In Progress'},
     {value: 'completed', label: 'Completed'},
-    {value: 'on-hold', label: 'On Hold'},
+    {value: 'on_hold', label: 'On Hold'},
     {value: 'cancelled', label: 'Cancelled'}
 ]
 

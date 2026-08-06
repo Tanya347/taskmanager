@@ -1,165 +1,265 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Filter, List, LayoutGrid, Calendar as CalIcon, Kanban } from 'lucide-react';
-import { useAppStore } from '../store';
-import { FeatureGallery } from '../components/features/FeatureGallery';
-import { FeatureList } from '../components/features/FeatureList';
-import { FeatureKanbanBoard } from '../components/features/FeatureKanbanBoard';
-import { FeatureTimeline } from '../components/features/FeatureTimeline';
-import { FeatureModal } from '../components/features/FeatureModal';
+import { useState } from 'react'
+import {
+  Plus,
+  LayoutGrid,
+  List,
+  Kanban,
+  AlignLeft,
+  RefreshCw,
+} from 'lucide-react'
 
-export const ProjectsPage: React.FC = () => {
-    const {
-        features,
-        setFeatures,
-        navigate,
-        projectView,
-        setProjectView,
-        projectTypeFilter,
-        setProjectTypeFilter
-    } = useAppStore();
-    const [isModalOpen, setIsModalOpen] = useState(false);
+import { useStore } from '../store'
+import type { Feature, ViewMode } from '../types'
+import { CATEGORIES } from '../types'
 
-    useEffect(() => {
-        const load = async () => {
-            const data = await window.api.features.list();
-            setFeatures(data);
-        };
-        load();
+import { FeatureCard } from '../components/features/FeatureCard'
+import { FeatureList } from '../components/features/FeatureList'
+import { FeatureModal } from '../components/features/FeatureModal'
+import { FeatureKanbanBoard } from '../components/features/FeatureKanbanBoard'
+import { FeatureTimeline } from '../components/features/FeatureTimeline'
 
-        window.addEventListener('features-updated', async () => {
-            const data = await window.api.features.list();
-            setFeatures(data);
-        });
+const noStyle = {
+  WebkitAppRegion: 'no-drag',
+} as React.CSSProperties
 
-        return () => window.removeEventListener('features-updated', async () => {});
-    }, [setFeatures]);
+const VIEWS: {
+  key: ViewMode
+  icon: React.ReactNode
+  label: string
+}[] = [
+  {
+    key: 'gallery',
+    icon: <LayoutGrid className="w-3.5 h-3.5" />,
+    label: 'Gallery',
+  },
+  {
+    key: 'list',
+    icon: <List className="w-3.5 h-3.5" />,
+    label: 'List',
+  },
+  {
+    key: 'kanban',
+    icon: <Kanban className="w-3.5 h-3.5" />,
+    label: 'Board',
+  },
+  {
+    key: 'timeline',
+    icon: <AlignLeft className="w-3.5 h-3.5" />,
+    label: 'Timeline',
+  },
+]
 
-    const filteredFeatures = features.filter(f =>
-        !projectTypeFilter || f.category === projectTypeFilter
-    );
+export function ProjectsPage() {
+  const {
+    features,
+    projectView,
+    setProjectView,
+    projectTypeFilter,
+    setProjectTypeFilter,
+    loadingFeatures,
+  } = useStore()
 
-    const handleSelect = (id: string) => {
-        navigate('project-detail', id);
-    };
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editFeature, setEditFeature] = useState<Feature | null>(null)
 
-    const handleEdit = async (e: React.MouseEvent, id: string) => {
-        e.stopPropagation();
-        setIsModalOpen(true);
-        // In a real implementation, the modal would be passed the feature to edit
-    };
+  const openEdit = (f: Feature) => {
+    setEditFeature(f)
+    setModalOpen(true)
+  }
 
-    const handleDelete = async (e: React.MouseEvent, id: string) => {
-        e.stopPropagation();
-        if (confirm('Are you sure you want to delete this project?')) {
-            await window.api.features.delete(id);
-            const data = await window.api.features.list();
-            setFeatures(data);
-        }
-    };
+  const openNew = () => {
+    setEditFeature(null)
+    setModalOpen(true)
+  }
 
-    return (
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-            <header className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-3xl font-bold text-text-base">Projects</h1>
-                    <p className="text-text-secondary text-sm mt-1">
-                        Manage your high-level goals and initiatives.
-                    </p>
-                </div>
-                <div className="flex items-center gap-3">
-                    <div className="flex bg-border-light p-1 rounded-lg">
-                        <button
-                            onClick={() => setProjectView('gallery')}
-                            className={`p-1.5 rounded-md transition-colors ${projectView === 'gallery' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary hover:text-text-base'}`}
-                        >
-                            <LayoutGrid size={16} />
-                        </button>
-                        <button
-                            onClick={() => setProjectView('list')}
-                            className={`p-1.5 rounded-md transition-colors ${projectView === 'list' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary hover:text-text-base'}`}
-                        >
-                            <List size={16} />
-                        </button>
-                        <button
-                            onClick={() => setProjectView('timeline')}
-                            className={`p-1.5 rounded-md transition-colors ${projectView === 'timeline' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary hover:text-text-base'}`}
-                        >
-                            <CalIcon size={16} />
-                        </button>
-                        <button
-                            onClick={() => setProjectView('kanban')}
-                            className={`p-1.5 rounded-md transition-colors ${projectView === 'kanban' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary hover:text-text-base'}`}
-                        >
-                            <Kanban size={16} />
-                        </button>
-                    </div>
-                    <div className="relative group">
-                        <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-base text-sm text-text-secondary hover:bg-border-light transition-colors">
-                            <Filter size={14} />
-                            Filter
-                        </button>
-                        <div className="absolute right-0 top-full mt-1 w-40 bg-surface border border-border-light rounded-xl shadow-card p-2 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-all z-10">
-                            {['learning', 'side_project', 'other', 'chore'].map(cat => (
-                                <button
-                                    key={cat}
-                                    onClick={() => setProjectTypeFilter(cat)}
-                                    className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${projectTypeFilter === cat ? 'bg-accent-light text-accent font-medium' : 'text-text-secondary hover:bg-border-light'}`}
-                                >
-                                    {cat.replace('_', ' ')}
-                                </button>
-                            ))}
-                            <button
-                                onClick={() => setProjectTypeFilter(null)}
-                                className="w-full text-left px-2 py-1.5 rounded-md text-xs text-text-muted hover:bg-border-light"
-                            >
-                                All Categories
-                            </button>
-                        </div>
-                    </div>
-                    <button
-                        onClick={() => setIsModalOpen(true)}
-                        className="btn-primary flex items-center gap-2"
-                    >
-                        <Plus size={16} />
-                        New Project
-                    </button>
-                </div>
-            </header>
+  const filtered = projectTypeFilter
+    ? features.filter(f => f.category === projectTypeFilter)
+    : features
 
-            <div className="transition-all">
-                {projectView === 'gallery' && (
-                    <FeatureGallery
-                        features={filteredFeatures}
-                        onSelect={handleSelect}
-                        onEdit={handleEdit}
-                        onDelete={handleDelete}
-                    />
-                )}
-                {projectView === 'list' && (
-                    <FeatureList
-                        features={filteredFeatures}
-                        onSelect={handleSelect}
-                        onEdit={handleEdit}
-                        onDelete={handleDelete}
-                    />
-                )}
-                {projectView === 'kanban' && (
-                    <FeatureKanbanBoard
-                        features={filteredFeatures}
-                        onSelect={handleSelect}
-                        onEdit={handleEdit}
-                        onDelete={handleDelete}
-                    />
-                )}
-                {projectView === 'timeline' && (
-                    <FeatureTimeline
-                        features={filteredFeatures}
-                        onSelect={handleSelect}
-                    />
-                )}
-            </div>
+  // Timeline and Board show all features
+  const isFullView =
+    projectView === 'timeline' || projectView === 'kanban'
 
-            <FeatureModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+  return (
+    <div className="flex-1 flex flex-col h-full overflow-hidden">
+      {/* Top bar */}
+
+    <div className="flex items-center justify-between px-6 py-3 border-b border-border-light bg-surface">
+        <div className="flex items-center gap-2" style={noStyle}>
+            <h1 className="font-semibold text-text-base text-sm">Projects</h1>
+            {loadingFeatures && <RefreshCw className='w-3.5 h-3.5 text-text-muted animate-spin' />}
         </div>
-    );
-};
+        <div className="flex items-center gap-2" style={noStyle}>
+        {/* View toggle */}
+        <div className="flex items-center gap-0.5 bg-canvas rounded-lg p-0.5 border border-border-light">
+            {VIEWS.map(v => (
+            <button
+                key={v.key}
+                onClick={() => setProjectView(v.key)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium transition-all ${
+                projectView === v.key
+                    ? 'bg-surface shadow-soft text-accent'
+                    : 'text-text-muted hover:text-text-base'
+                }`}
+                title={v.label}
+            >
+                {v.icon}
+                <span className="hidden sm:inline">{v.label}</span>
+            </button>
+            ))}
+        </div>
+
+        <button
+            className="btn-primary flex items-center gap-1.5"
+            onClick={openNew}
+        >
+            <Plus className="w-3.5 h-3.5" />
+            New Project
+        </button>
+        </div>
+    </div>
+
+    {/* Type filter tabs - shown for gallery/list only; board/timeline show all */}
+    {!isFullView && (
+    <div className="flex items-center gap-0 px-6 border-b border-border-light bg-surface overflow-x-auto">
+        <TypeTab
+        label="All"
+        count={features.length}
+        active={!projectTypeFilter}
+        onClick={() => setProjectTypeFilter(null)}
+        />
+
+        {CATEGORIES.map(cat => {
+        const count = features.filter(f => f.category === cat.value).length
+
+        return (
+            <TypeTab
+            key={cat.value}
+            label={`${cat.label}`}
+            count={count}
+            active={projectTypeFilter === cat.value}
+            onClick={() => setProjectTypeFilter(cat.value)}
+            />
+        )
+        })}
+    </div>
+    )}
+
+      {/* Content */}
+      <div className="flex-1 overflow-hidden">
+        {projectView === 'gallery' && (
+          <div className="h-full overflow-y-auto">
+            <div className="p-6">
+              {filtered.length === 0 ? (
+                <EmptyState onNew={openNew} />
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  {filtered.map(f => (
+                    <FeatureCard
+                      key={f.id}
+                      feature={f}
+                      onEdit={openEdit}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {projectView === 'list' && (
+          <FeatureList
+            features={filtered}
+            onEdit={openEdit}
+            onNew={openNew}
+          />
+        )}
+
+        {projectView === 'kanban' && (
+          <div className="h-full p-4 overflow-x-auto">
+            <FeatureKanbanBoard
+              features={filtered}
+              onEdit={openEdit}
+              onNew={openNew}
+            />
+          </div>
+        )}
+
+        {projectView === 'timeline' && (
+          <FeatureTimeline features={filtered} />
+        )}
+      </div>
+
+      <FeatureModal
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        feature={editFeature}
+      />
+    </div>
+  )
+}
+
+
+
+
+
+function TypeTab({
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  label: string
+  count: number
+  active: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium border-b-2 -mb-px whitespace-nowrap transition-all ${
+        active
+          ? 'border-accent text-accent'
+          : 'border-transparent text-text-muted hover:text-text-base'
+      }`}
+    >
+      {label}
+
+      <span
+        className={`px-1.5 py-px rounded-full text-xs ${
+          active
+            ? 'bg-accent-light text-accent'
+            : 'bg-border-base text-text-muted'
+        }`}
+      >
+        {count}
+      </span>
+    </button>
+  )
+}
+
+function EmptyState({ onNew }: { onNew: () => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-20 text-center">
+      <div className="w-16 h-16 rounded-2xl bg-accent-light flex items-center justify-center mb-4">
+        <span className="text-3xl">📁</span>
+      </div>
+
+      <h3 className="font-medium text-text-base mb-1">
+        No projects yet
+      </h3>
+
+      <p className="text-text-muted text-sm mb-4">
+        Create your first project to get started
+      </p>
+
+      <button
+        className="btn-primary flex items-center gap-1.5"
+        onClick={onNew}
+      >
+        <Plus className="w-3.5 h-3.5" />
+        New Project
+      </button>
+    </div>
+  )
+}

@@ -34,7 +34,7 @@ export function PropertyEditor({entityType, entityId, compact} : Props) {
         setVals(prev => {
             const existing = prev.find(v => v.definition_id === defId)
             if(existing) return prev.map(v => v.definition_id === defId ? { ...v, value } : v)
-                return [...prev, { id: '', definition_id: defId, entity_id: value, created_at: '', updated_at: ''}]
+                return [...prev, { id: '', definition_id: defId, entity_id: entityId, value, created_at: '', updated_at: ''}]
         })
     }
 
@@ -45,7 +45,7 @@ export function PropertyEditor({entityType, entityId, compact} : Props) {
             : []
         const def = await window.api.properties.createDefinition({
             entity_type: entityType,
-            entity_id: entityId,
+            name: newProp.name.trim(),
             field_type: newProp.field_type,
             options
         })
@@ -202,12 +202,26 @@ function PropertyField({ def, value, onChange }: {
             <Popover.Root>
                 <Popover.Trigger className='input-base text-xs flex-1 items.center justify-between'>
                     <span className='truncate'>{selected.length > 0 ? selected.join(', ') : '-'}</span>
-                    
+                    <ChevronDown className='w-3 h-3 flex-shrink-0 text-text-muted' />
                 </Popover.Trigger>
+                <Popover.Portal>
+                    <Popover.Content className='bg-surface border border-border-light rounded-xl shadow-card p-1 w-40 z-50 animate-slide-down'>
+                        {(def.options ?? []).map(opt => (
+                            <label key={opt} className='flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-canvas cursor-pointer'>
+                                <input
+                                    type='checkbox'
+                                    className='accent-accent'
+                                    checked={selected.includes(opt)}
+                                    onChange={() => toggle(opt)}
+                                />
+                            </label>
+                        ))}
+                    </Popover.Content>
+                </Popover.Portal>
             </Popover.Root>
         )
     }
 
-
+    return null
 
 }

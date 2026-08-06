@@ -20,27 +20,6 @@ interface Props {
 export function NotesEditor({entityType, entityId} : Props) {
 
     const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const onUpdateRef = useRef<({ editor: any }) => void>(() => {});
-
-    useEffect(() => {
-        onUpdateRef.current = ({ editor }) => {
-            if (saveTimer.current) clearTimeout(saveTimer.current)
-            saveTimer.current = setTimeout(() => {
-                const json = JSON.stringify(editor.getJSON())
-                window.api.notes.save(entityType, entityId, json)
-            }, 800)
-        }
-    }, [entityType, entityId])
-
-    useEffect(() => {
-        onUpdateRef.current = ({ editor }) => {
-            if (saveTimer.current) clearTimeout(saveTimer.current)
-            saveTimer.current = setTimeout(() => {
-                const json = JSON.stringify(editor.getJSON())
-                window.api.notes.save(entityType, entityId, json)
-            }, 800)
-        }
-    }, [entityType, entityId])
 
     const editor = useEditor({
         extensions: [
@@ -54,7 +33,13 @@ export function NotesEditor({entityType, entityId} : Props) {
             TaskItem.configure({nested: true}),
         ],
         editorProps: {attributes: {class: 'tiptap'}},
-        onUpdate: (ctx) => onUpdateRef.current(ctx)
+        onUpdate: ({ editor }) => {
+            if(saveTimer.current) clearTimeout(saveTimer.current)
+            saveTimer.current = setTimeout(() => {
+                const json = JSON.stringify(editor.getJSON)
+                window.api.notes.save(entityType, entityId, json)
+            }, 800)
+        }
     })
 
     // Load notes when entity changes

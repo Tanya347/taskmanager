@@ -1,111 +1,219 @@
-import React, { useState, useEffect } from 'react';
-import { Task } from '../../types';
 import {
-    DndContext,
-    closestCenter,
-    KeyboardSensor,
-    PointerSensor,
-    useSensor,
-    useSensors,
-    DragEndEvent
-} from '@dnd-kit/core';
-import {
-    SortableContext,
-    verticalListSortingStrategy,
-    useSortable
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import { useAppStore } from '../../store';
-import { StatusBadge } from '../common/StatusBadge';
+  DndContext,
+  DragEndEvent,
+  DragOverlay,
+  DragStartEvent,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  closestCorners,
+} from '@dnd-kit/core'
 
-const COLUMNS = [
-    { id: 'backlog', label: 'Backlog' },
-    { id: 'in_progress', label: 'In Progress' },
-    { id: 'testing', label: 'Testing' },
-    { id: 'pr_raised', label: 'PR Raised' },
-    { id: 'completed', label: 'Completed' },
-    { id: 'cancelled', label: 'Cancelled' },
-];
+import { arrayMove } from '@dnd-kit/sortable'
+import { useState } from 'react'
 
-function SortableTaskCard({ task, onSelect }: { task: Task; onSelect: (id: string) => void }) {
-    const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id });
+import type { Task, Status } from '../../types'
+import { KanbanColumn } from './KanbanColumn'
+import { KanbanCard } from './KanbanCard'
+import { useStore } from '../../store'
+import { TaskModal } from './TaskModal'
 
-    return (
-        <div
-            ref={setNodeRef}
-            style={{ transform: CSS.Transform.toString(transform), transition }}
-            {...attributes}
-            {...listeners}
-            className="card p-3 mb-3 cursor-grab active:cursor-grabbing hover:border-accent transition-colors group"
-            onClick={() => onSelect(task.id)}
-        >
-            <div className="flex items-start justify-between mb-2">
-                <span className="text-xs font-medium text-text-secondary truncate">{task.name}</span>
-                <div className="opacity-0 group-hover:opacity-100 transition-opacity">
-                    <StatusBadge status={task.status as any} size="sm" />
-                </div>
-            </div>
-            <div className="flex items-center justify-between text-[10px] text-text-muted">
-                <span>{task.type}</span>
-                <span>{task.due_date || 'No date'}</span>
-            </div>
-        </div>
-    );
+const STATUSES: Status[] = [
+  'backlog',
+  'in_progress',
+  'completed',
+  'cancelled',
+]
+
+interface Props {
+  featureId?: string
+  getProjectName?: (featureId?: string) => string | undefined
 }
 
-export const KanbanBoard: React.FC<{
-    featureId: string;
-    tasks: Task[];
-    onTaskClick: (id: string) => void;
-}> = ({ featureId, tasks, onTaskClick }) => {
-    const { setTasks } = useAppStore();
+export function KanbanBoard({
+  featureId,
+  getProjectName,
+}: Props) {
+  const {
+    tasks,
+    moveTask,
+    updateTask,
+  } = useStore()
 
-    const sensors = useSensors(
-        useSensor(PointerSensor),
-        useSensor(KeyboardSensor)
-    );
+  const [activeTask, setActiveTask] = useState<Task | null>(null)
+  const [newTaskStatus, setNewTaskStatus] =
+    useState<Status | null>(null)
 
-    const handleDragEnd = async (event: DragEndEvent) => {
-        const { active, over } = event;
-        if (!over) return;
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    })
+  )
 
-        const taskId = active.id as string;
-        const targetId = over.id as string;
+  const twoWeeksAgo = new Date(
+    Date.now() - 14 * 24 * 60 * 60 * 1000
+  ).toISOString()
 
-        if (COLUMNS.some(c => c.id === targetId)) {
-            await window.api.tasks.updateStatus(taskId, targetId as any);
-            const updatedTasks = await window.api.tasks.list();
-            setTasks(updatedTasks);
+  const getColumnTasks = (status: Status) =>
+    tasks
+      .filter((t) => {
+        if (t.status !== status) return false
+
+        // Hide completed/cancelled tasks older than 2 weeks
+        if (
+          (status === 'completed' ||
+            status === 'cancelled') &&
+          t.updated_at < twoWeeksAgo
+        ) {
+          return false
         }
-    };
 
-    return (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <div className="flex gap-6 overflow-x-auto pb-6 h-full">
-                {COLUMNS.map(col => (
-                    <div key={col.id} className="flex-shrink-0 w-72 flex flex-col">
-                        <div className="flex items-center justify-between mb-3 px-2">
-                            <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-                                {col.label} ({tasks.filter(t => t.status === col.id).length})
-                            </span>
-                        </div>
-                        <div
-                            className="flex-1 bg-border-light/50 p-3 rounded-2xl min-h-[500px]"
-                            id={col.id}
-                        >
-                            <SortableContext items={tasks.filter(t => t.status === col.id).map(t => t.id)} strategy={verticalListSortingStrategy}>
-                                {tasks.filter(t => t.status === col.id).map(task => (
-                                    <SortableTaskCard
-                                        key={task.id}
-                                        task={task}
-                                        onSelect={onTaskClick}
-                                    />
-                                ))}
-                            </SortableContext>
-                        </div>
-                    </div>
-                ))}
-            </div>
-        </DndContext>
-    );
-};
+        return true
+      })
+      .sort((a, b) => a.position - b.position)
+
+  const handleDragStart = (e: DragStartEvent) => {
+    const task = tasks.find(
+      (t) => t.id === e.active.id
+    )
+
+    if (task) {
+      setActiveTask(task)
+    }
+  }
+
+  const handleDragEnd = async (
+    e: DragEndEvent
+  ) => {
+    setActiveTask(null)
+
+    const { active, over } = e
+
+    if (!over) return
+
+    const taskId = active.id as string
+
+    const task = tasks.find(
+      (t) => t.id === taskId
+    )
+
+    if (!task) return
+
+    // Determine target status
+    // 1. Dropped on column
+    // 2. Dropped on another task
+
+    const colStatus =
+      over.data?.current?.status as
+        | Status
+        | undefined
+
+    const overTask = tasks.find(
+      (t) => t.id === (over.id as string)
+    )
+
+    const targetStatus: Status =
+      colStatus ??
+      overTask?.status ??
+      task.status
+
+    if (targetStatus !== task.status) {
+      await moveTask(taskId, targetStatus)
+    } else if (
+      overTask &&
+      over.id !== taskId
+    ) {
+      const colTasks = getColumnTasks(task.status)
+
+      const oldIdx = colTasks.findIndex(
+        (t) => t.id === taskId
+      )
+
+      const newIdx = colTasks.findIndex(
+        (t) => t.id === over.id
+      )
+
+      if (
+        oldIdx !== -1 &&
+        newIdx !== -1 &&
+        oldIdx !== newIdx
+      ) {
+        const reordered = arrayMove(
+          colTasks,
+          oldIdx,
+          newIdx
+        )
+
+        const updates = reordered.map(
+          (t, i) => ({
+            id: t.id,
+            position: i,
+          })
+        )
+
+        await window.api.tasks.reorder(
+          updates
+        )
+
+        for (const u of updates) {
+          updateTask(u.id, {
+            position: u.position,
+          })
+        }
+      }
+    }
+  }
+
+  return (
+    <>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCorners}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+      >
+        <div className="flex gap-4 h-full overflow-x-auto pb-4">
+          {STATUSES.map((status) => (
+            <KanbanColumn
+              key={status}
+              status={status}
+              tasks={getColumnTasks(status)}
+              onAddTask={(s) =>
+                setNewTaskStatus(s)
+              }
+              getProjectName={getProjectName}
+            />
+          ))}
+        </div>
+
+        <DragOverlay
+          dropAnimation={{
+            duration: 150,
+            easing: 'ease',
+          }}
+        >
+          {activeTask && (
+            <KanbanCard
+              task={activeTask}
+              overlay
+            />
+          )}
+        </DragOverlay>
+      </DndContext>
+
+      {newTaskStatus && (
+        <TaskModal
+          open={!!newTaskStatus}
+          onOpenChange={(open) =>
+            !open &&
+            setNewTaskStatus(null)
+          }
+          featureId={featureId}
+          defaultStatus={newTaskStatus}
+        />
+      )}
+    </>
+  )
+}

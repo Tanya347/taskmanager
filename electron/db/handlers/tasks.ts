@@ -7,7 +7,7 @@ export function registerTaskHandlers() {
     ipcMain.handle('tasks:list', async(_, featureId?: string) => {
         const conn = getConnection()
         let sql = `
-            SELECT t.*
+            SELECT t.*,
                 COUNT(s.id) AS subtask_count,
                 SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END) AS completed_subtask_count
             FROM tasks t

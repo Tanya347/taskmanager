@@ -4,10 +4,10 @@ import { RowDataPacket } from "mysql2";
 import { randomUUID } from "crypto";
 
 export function registerNoteHandlers() {
-    ipcMain.handle('notes:get', async(_, entityType: string, entityId: string) => {
+    ipcMain.handle('notes:list', async(_, entityType: string, entityId: string) => {
         const conn = getConnection()
         const [rows] = await conn.execute<RowDataPacket[]>(
-            'SELECT * FROM notes WHERE entity_type = ? AND entity_type = ?',
+            'SELECT * FROM notes WHERE entity_type = ? AND entity_id = ?',
             [entityType, entityId]
         )
         return rows[0] ?? null

@@ -1,138 +1,216 @@
-import React, { useState, useEffect } from 'react';
-import { useAppStore } from '../store';
-import { Feature, Task } from '../types';
+import { useState } from 'react'
 import {
-    Calendar,
-    LayoutGrid,
-    List,
-    ChevronLeft,
-    Plus,
-    Save
-} from 'lucide-react';
-import { StatusBadge } from '../components/common/StatusBadge';
-import { PriorityBadge } from '../components/common/PriorityBadge';
-import { KanbanBoard } from '../components/tasks/KanbanBoard';
-import { TaskList } from '../components/tasks/TaskList';
-import { TaskCalendar } from '../components/tasks/TaskCalendar';
-import { TaskModal } from '../components/tasks/TaskModal';
+  ArrowLeft,
+  Kanban,
+  List,
+  Calendar,
+  Plus,
+  Pencil,
+  RefreshCw,
+} from 'lucide-react'
+import { useStore } from '../store'
+import { StatusBadge } from '../components/common/StatusBadge'
+import { PriorityBadge } from '../components/common/PriorityBadge'
+import { KanbanBoard } from '../components/tasks/KanbanBoard'
+import { TaskList } from '../components/tasks/TaskList'
+import { TaskCalendar } from '../components/tasks/TaskCalendar'
+import { FeatureModal } from '../components/features/FeatureModal'
+import { NotesEditor } from '../components/common/NotesEditor'
+import { AttachmentsPanel } from '../components/common/AttachmentsPanel'
+import { LinksPanel } from '../components/common/LinksPanel'
+import { TaskModal } from '../components/tasks/TaskModal'
+import { format } from 'date-fns'
 
-export const ProjectDetailPage: React.FC = () => {
-    const {
-        selectedProjectId,
-        navigate,
-        taskView,
-        setTaskView,
-        features,
-        tasks,
-        setTasks,
-        setDrawerTask
-    } = useAppStore();
+const noStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
 
-    const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
-    const [feature, setFeature] = useState<Feature | null>(null);
+export function ProjectDetailPage() {
+  const {
+    selectedProjectId,
+    features,
+    taskView,
+    setTaskView,
+    navigate,
+    loadingTasks,
+  } = useStore()
 
-    useEffect(() => {
-        if (selectedProjectId) {
-            setFeature(features.find(f => f.id === selectedProjectId) || null);
-            loadTasks();
-        }
-    }, [selectedProjectId, features]);
+  const [editOpen, setEditOpen] = useState(false)
+  const [newTaskOpen, setNewTaskOpen] = useState(false)
+  const [infoTab, setInfoTab] =
+    useState<'notes' | 'links' | 'files'>('notes')
 
-    const loadTasks = async () => {
-        if (!selectedProjectId) return;
-        const data = await window.api.tasks.list(selectedProjectId);
-        setTasks(data);
-    };
+  const project = features.find(f => f.id === selectedProjectId)
 
-    if (!feature) return <div className="p-8 text-text-secondary">Project not found</div>;
-
+  if (!project || !selectedProjectId) {
     return (
-        <div className="flex-1 overflow-y-auto flex flex-col">
-            <header className="p-6 border-b border-border-base bg-surface sticky top-0 z-10">
-                <div className="flex items-center gap-4 mb-6">
-                    <button
-                        onClick={() => navigate('projects')}
-                        className="p-2 hover:bg-border-light rounded-lg transition-colors"
-                    >
-                        <ChevronLeft size={20} />
-                    </button>
-                    <div className="flex-1 min-w-0">
-                        <h1 className="text-2xl font-bold text-text-base truncate">{feature.name}</h1>
-                        <div className="flex items-center gap-2 mt-1">
-                            <StatusBadge status={feature.status} size="sm" />
-                            <PriorityBadge priority={feature.priority} showLabel={false} />
-                            <span className="text-xs text-text-muted uppercase font-semibold">{feature.category}</span>
-                        </div>
-                    </div>
-                    <button
-                        onClick={() => setIsTaskModalOpen(true)}
-                        className="btn-primary flex items-center gap-2"
-                    >
-                        <Plus size={16} />
-                        New Task
-                    </button>
-                </div>
+      <div className="flex items-center justify-center h-full text-text-muted text-sm">
+        Project not found
+      </div>
+    )
+  }
 
-                <div className="flex items-center justify-between">
-                    <div className="flex bg-border-light p-1 rounded-lg w-fit">
-                        <button
-                            onClick={() => setTaskView('kanban')}
-                            className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${taskView === 'kanban' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary'}`}
-                        >
-                            <div className="flex items-center gap-2">
-                                <LayoutGrid size={14} />
-                                Kanban
-                            </div>
-                        </button>
-                        <button
-                            onClick={() => setTaskView('list')}
-                            className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${taskView === 'list' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary'}`}
-                        >
-                            <div className="flex items-center gap-2">
-                                <List size={14} />
-                                List
-                            </div>
-                        </button>
-                        <button
-                            onClick={() => setTaskView('calendar')}
-                            className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${taskView === 'calendar' ? 'bg-surface text-accent shadow-soft' : 'text-text-secondary'}`}
-                        >
-                            <div className="flex items-center gap-2">
-                                <Calendar size={14} />
-                                Calendar
-                            </div>
-                        </button>
-                    </div>
-                </div>
-            </header>
+  const categoryBg: Record<string, string> = {
+    work: 'bg-work-bg text-work-fg',
+    side_project: 'bg-side-bg text-side-fg',
+    learning: 'bg-learn-bg text-learn-fg',
+    other: 'bg-other-bg text-other-fg',
+  }
 
-            <main className="p-6 flex-1 overflow-auto">
-                {taskView === 'kanban' && (
-                    <KanbanBoard
-                        featureId={selectedProjectId!}
-                        tasks={tasks.filter(t => t.feature_id === selectedProjectId)}
-                        onTaskClick={setDrawerTask}
-                    />
-                )}
-                {taskView === 'list' && (
-                    <TaskList
-                        tasks={tasks.filter(t => t.feature_id === selectedProjectId)}
-                        onTaskClick={setDrawerTask}
-                    />
-                )}
-                {taskView === 'calendar' && (
-                    <TaskCalendar
-                        tasks={tasks.filter(t => t.feature_id === selectedProjectId)}
-                        onTaskClick={setDrawerTask}
-                    />
-                )}
-            </main>
+  const catStyle = categoryBg[project.category] ?? categoryBg.work
 
-            <TaskModal
-                isOpen={isTaskModalOpen}
-                onClose={() => setIsTaskModalOpen(false)}
-                featureId={selectedProjectId}
-            />
+  return (
+    <div className="flex-1 flex flex-col h-full overflow-hidden">
+      {/* Project header – draggable */}
+
+      <div
+        className="px-6 py-4 border-b border-border-light bg-surface"
+        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+      >
+        <div className="flex items-start gap-3" style={noStyle}>
+          <button
+            className="p-1.5 rounded-lg hover:bg-canvas text-text-muted mt-0.5 flex-shrink-0"
+            onClick={() => navigate('projects')}
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-2">
+              <h1 className="font-semibold text-text-base text-lg leading-tight truncate">
+                {project.name}
+              </h1>
+
+              <button
+                className="p-1 rounded-lg hover:bg-canvas text-text-muted flex-shrink-0"
+                onClick={() => setEditOpen(true)}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className={`tag ${catStyle}`}>
+                {project.category.replace('_', ' ')}
+              </span>
+
+              <StatusBadge status={project.status} size="sm" />
+
+              <PriorityBadge priority={project.priority} />
+
+              {(project.start_date || project.due_date) && (
+                <span className="text-xs text-text-muted flex items-center gap-1">
+                  📅{' '}
+                  {project.start_date && project.due_date
+                    ? `${format(
+                        new Date(project.start_date),
+                        'MMM d'
+                      )} → ${format(
+                        new Date(project.due_date),
+                        'MMM d, yyyy'
+                      )}`
+                    : project.start_date
+                    ? `From ${format(
+                        new Date(project.start_date),
+                        'MMM d, yyyy'
+                      )}`
+                    : `Until ${format(
+                        new Date(project.due_date!),
+                        'MMM d, yyyy'
+                      )}`}
+                </span>
+              )}
+
+              {(project.task_count ?? 0) > 0 && (
+                <span className="text-xs text-text-muted">
+                  {project.completed_task_count}/{project.task_count} tasks
+                </span>
+              )}
+              {loadingTasks && <RefreshCw className='w-3 h-3 text-text-muted animate-spin'/>}
+            </div>
+          </div>
         </div>
-    );
-};
+      </div>
+      {/* Task view controls */}
+<div className="flex items-center justify-between px-6 py-2 border-b border-border-light bg-surface">
+  <div className="flex items-center gap-1 bg-canvas rounded-lg p-0.5">
+    {[
+      { key: 'kanban', icon: <Kanban className="w-3.5 h-3.5" />, label: 'Board' },
+      { key: 'list', icon: <List className="w-3.5 h-3.5" />, label: 'List' },
+      { key: 'calendar', icon: <Calendar className="w-3.5 h-3.5" />, label: 'Calendar' }
+    ].map(view => (
+      <button
+        key={view.key}
+        onClick={() => setTaskView(view.key as any)}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-all ${
+          taskView === view.key
+            ? 'bg-surface shadow-soft text-text-base'
+            : 'text-text-muted hover:text-text-base'
+        }`}
+      >
+        {view.icon}
+        {view.label}
+      </button>
+    ))}
+  </div>
+
+  <button
+    className="btn-primary flex items-center gap-1.5 text-xs"
+    onClick={() => setNewTaskOpen(true)}
+  >
+    <Plus className="w-3.5 h-3.5" />
+    New Task
+  </button>
+</div>
+
+{/* Main content */}
+<div className="flex-1 flex min-h-0">
+  {/* Task view */}
+  <div className="flex-1 overflow-hidden">
+    {taskView === 'kanban' && (
+      <div className="h-full p-4 overflow-x-auto">
+        <KanbanBoard featureId={selectedProjectId} />
+      </div>
+    )}
+
+    {taskView === 'list' && (
+      <TaskList featureId={selectedProjectId} hideNewButton />
+    )}
+
+    {taskView === 'calendar' && (
+      <TaskCalendar featureId={selectedProjectId} hideNewButton />
+    )}
+  </div>
+
+  {/* Right info panel */}
+  <div className="w-72 border-l border-border-light flex flex-col bg-surface flex-shrink-0">
+    <div className="flex border-b border-border-light">
+      {([
+        {key: 'notes', label: 'Notes'},
+        {key: 'links', label: 'Links'},
+        {key: 'files', label: 'Files'}
+      ] as const).map(tab => (
+        <button
+          key={tab.key}
+          onClick={() => setInfoTab(tab.key)}
+          className={`flex-1 py-2 text-xs font-medium border-b-2 -mb-px transition-colors ${
+            infoTab === tab.key
+              ? 'border-accent text-accent'
+              : 'border-transparent text-text-muted hover:text-text-base'
+          }`}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+    <div className="flex-1 overflow-y-auto p-3">
+      {infoTab === 'notes' && <NotesEditor entityType='feature' entityId={selectedProjectId}/>}
+      {infoTab === 'links' && <LinksPanel entityType='feature' entityId={selectedProjectId}/>}
+      {infoTab === 'files' && <AttachmentsPanel entityType='feature' entityId={selectedProjectId}/>}
+    </div>
+  </div>
+  </div>
+
+  <FeatureModal open={editOpen} onOpenChange={setEditOpen} feature={project} />
+  <TaskModal open={newTaskOpen} onOpenChange={setNewTaskOpen} featureId={selectedProjectId} />
+  </div>
+  )
+}

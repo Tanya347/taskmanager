@@ -1,4 +1,4 @@
-import { Feature, Task, Subtask, Note, Attachment, Link, PropertyDefinition, PropertyValue, DBConfig } from './types';
+import { Feature, Task, Subtask, Note, Attachment, Link, PropertyDefinition, PropertyValue, DBConfig, EntityType, JournalDateGroup } from './types';
 
 export interface ElectronAPI {
     config: {
@@ -10,118 +10,127 @@ export interface ElectronAPI {
         list(category?: string): Promise<Feature[]>;
         get(id: string): Promise<Feature>;
         create(data: Partial<Feature>): Promise<Feature>;
-        update(id: string, data: Partial<Feature>): Promise<Feature>;
-        delete(id: string): Promise<boolean>;
+        update(id: string, data: Partial<Feature>): Promise<void>;
+        delete(id: string): Promise<void>;
         deleteMany(ids: string[]): Promise<boolean>;
     };
     tasks: {
         list(featureId?: string): Promise<Task[]>;
         get(id: string): Promise<Task>;
         create(data: Partial<Task>): Promise<Task>;
-        update(id: string, data: Partial<Task>): Promise<Task>;
-        delete(id: string): Promise<boolean>;
-        deleteMany(ids: string[]): Promise<boolean>;
-        updateStatus(id: string, status: Task['status']): Promise<Task>;
-        reorder(updates: { id: string, position: number }[]): Promise<boolean>;
+        update(id: string, data: Partial<Task>): Promise<void>;
+        delete(id: string): Promise<void>;
+        deleteMany(ids: string[]): Promise<void>;
+        updateStatus(id: string, status: string): Promise<void>;
+        reorder(updates: { id: string, position: number }[]): Promise<void>;
     };
     subtasks: {
         list(taskId: string): Promise<Subtask[]>;
         create(data: Partial<Subtask>): Promise<Subtask>;
-        update(id: string, data: Partial<Subtask>): Promise<Subtask>;
-        delete(id: string): Promise<boolean>;
-        toggle(id: string): Promise<Subtask>;
+        update(id: string, data: Partial<Subtask>): Promise<void>;
+        delete(id: string): Promise<void>;
+        toggle(id: string): Promise<{status: string}>;
     };
     notes: {
-        get(entityType: string, entityId: string): Promise<Note | null>;
-        save(entityType: string, entityId: string, content: string): Promise<Note>;
+        get(entityType: EntityType, entityId: string): Promise<Note | null>;
+        save(entityType: EntityType, entityId: string, content: string): Promise<void>;
     };
     attachments: {
-        list(entityType: string, entityId: string): Promise<Attachment[]>;
-        add(entityType: string, entityId: string, filePath: string): Promise<Attachment>;
+        list(entityType: EntityType, entityId: string): Promise<Attachment[]>;
+        add(entityType: EntityType, entityId: string): Promise<Attachment | null>;
         delete(id: string): Promise<boolean>;
-        open(id: string): Promise<void>;
+        open(filePath: string): Promise<void>;
     };
     links: {
-        list(entityType: string, entityId: string): Promise<Link[]>;
-        create(entityType: string, entityId: string, data: { url: string, title?: string }): Promise<Link>;
-        delete(id: string): Promise<boolean>;
+        list(entityType: EntityType, entityId: string): Promise<Link[]>;
+        create(data: Partial<Link>): Promise<Link>;
+        delete(id: string): Promise<void>;
         openExternal(url: string): Promise<void>;
     };
+    properties: {
+        getDefinitions: (entityType: EntityType) => Promise<PropertyDefinition[]>
+        createDefinition: (data: Partial<PropertyDefinition>) => Promise<PropertyDefinition>
+        updateDefintion: (id: string, data: Partial<PropertyDefintion>) => Promise<void>
+        deleteDefinition: (id: string) => Promise<void>
+        getValues: (entityId: string) => Promise<PropertyValue[]>
+        setValue: (definitionId: string, entityId: string, value: string) => Promise<void>
+    }
     flowcharts: {
-        getByDate(date: string): Promise<{ nodes: any[], edges: any[] } | null>;
-        save(date: string, nodes: any[], edges: any[]): Promise<boolean>;
+        getByDate(date: string): Promise<{ nodes: unknown[], edges: unknown[] } | null>;
+        save(date: string, nodes: unknown[], edges: unknown[]): Promise<void>;
         canvas: {
-            get(name: string): Promise<{ nodes: any[], edges: any[] } | null>;
-            save(name: string, nodes: any[], edges: any[]): Promise<boolean>;
+            get(name: string): Promise<{ nodes: unknown[], edges: unknown[] } | null>;
+            save(name: string, nodes: unknown[], edges: unknown[]): Promise<boolean>;
         };
     };
     scratch: {
-        list(): Promise<any[]>;
-        get(id: string): Promise<any>;
-        create(title: string): Promise<any>;
-        updateTitle(id: string, title: string): Promise<any>;
-        saveContent(id: string, content: string): Promise<any>;
-        delete(id: string): Promise<boolean>;
-        getScratchPad(): Promise<any>;
+        list(): Promise<{id: string; title: string; update_at: string; created_at: string}[]>;
+        get(id: string): Promise<{id: string; title: string; content: string | null} | null>;
+        create(title: string): Promise<{id: string; title: string; content: string | null; created_at: string; updated_at: string}>;
+        updateTitle(id: string, title: string): Promise<void>;
+        saveContent(id: string, content: string): Promise<void>;
+        delete(id: string): Promise<void>;
+        getScratchPad(): Promise<{id: string; content: string | null}>;
     };
     learning: {
         fields: {
             list(): Promise<any[]>;
             get(id: string): Promise<any>;
-            create(data: any): Promise<any>;
-            update(id: string, data: any): Promise<any>;
-            delete(id: string): Promise<boolean>;
+            create(data: unknown): Promise<any>;
+            update(id: string, data: unknown): Promise<void>;
+            delete(id: string): Promise<void>;
         };
         topics: {
             list(fieldId: string): Promise<any[]>;
-            create(data: any): Promise<any>;
-            update(id: string, data: any): Promise<any>;
-            delete(id: string): Promise<boolean>;
+            create(data: unknown): Promise<any>;
+            update(id: string, data: unknown): Promise<void>;
+            delete(id: string): Promise<void>;
         };
         subtopics: {
             list(topicId: string): Promise<any[]>;
             listByField(fieldId: string): Promise<any[]>;
             inProgress(): Promise<any[]>;
             create(data: any): Promise<any>;
-            update(id: string, data: any): Promise<any>;
-            delete(id: string): Promise<boolean>;
+            update(id: string, data: unknown): Promise<void>;
+            delete(id: string): Promise<void>;
         };
         notes: {
-            get(subtopicId: string): Promise<any>;
-            save(subtopicId: string, content: string): Promise<any>;
+            get(subtopicId: string, entityId: string): Promise<any>;
+            save(subtopicId: string, entityId: string, content: string): Promise<void>;
         };
         links: {
-            list(subtopicId: string): Promise<any[]>;
-            create(subtopicId: string, data: any): Promise<any>;
-            delete(id: string): Promise<boolean>;
+            list(entityType: string, entityId: string): Promise<any[]>;
+            create(data: unknown): Promise<any>;
+            delete(id: string): Promise<void>;
             openExternal(url: string): Promise<void>;
         };
         attachments: {
-            list(subtopicId: string): Promise<any[]>;
-            add(subtopicId: string, filePath: string): Promise<any>;
+            list(entityType: string, entityId: string): Promise<any[]>;
+            add(entityType: string, filePath: string): Promise<any>;
             delete(id: string): Promise<boolean>;
-            open(id: string): Promise<void>;
+            open(filePath: string): Promise<void>;
         };
         flowcharts: {
-            getByTopic(topicId: string): Promise<any>;
-            save(topicId: string, nodes: any[], edges: any[]): Promise<boolean>;
+            getByTopic(topicId: string): Promise<{nodes: unknown[]; edges: unknown[]} | null>;
+            save(topicId: string, nodes: unknown[], edges: unknown[]): Promise<void>;
         };
         checklist: {
-            list(subtopicId: string): Promise<any[]>;
-            create(subtopicId: string, name: string): Promise<any>;
-            toggle(id: string): Promise<any>;
-            update(id: string, name: string): Promise<any>;
-            delete(id: string): Promise<boolean>;
+            list(subtopicId: string): Promise<{id: string; subtopic_id: string; name: string; done: number; position: number; created_at: string}[]>;
+            create(subtopicId: string, name: string): Promise<{id: string; name: string; done: number}>;
+            toggle(id: string): Promise<{done: boolean}>;
+            update(id: string, name: string): Promise<void>;
+            delete(id: string): Promise<void>;
         };
     };
     journal: {
-        listDates(): Promise<string[]>;
+        listDates(): Promise<{date: string; count: number}[]>;
         listByDate(date: string): Promise<any[]>;
         get(id: string): Promise<any>;
         create(data: any): Promise<any>;
-        update(id: string, data: any): Promise<any>;
-        delete(id: string): Promise<boolean>;
+        update(id: string, data: any): Promise<void>;
+        delete(id: string): Promise<void>;
         search(query: string): Promise<any[]>;
+        categories: () => Promise<string[]>
     };
 }
 

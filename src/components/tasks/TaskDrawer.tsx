@@ -1,179 +1,307 @@
-import React, { useState, useEffect } from 'react';
-import { X, Calendar, Tag, Folder, FileText, Paperclip, Link as LinkIcon, Trophy } from 'lucide-react';
-import { useAppStore } from '../../store';
-import { Task, Feature } from '../../types';
-import { StatusBadge } from '../common/StatusBadge';
-import { PriorityBadge } from '../common/PriorityBadge';
-import { SubtaskList } from '../subtasks/SubtaskList';
-import { NotesEditor } from '../common/NotesEditor';
-import { AttachmentsPanel } from '../common/AttachmentsPanel';
-import { LinksPanel } from '../common/LinksPanel';
+import { useState, useEffect } from 'react'
+import { X, Pencil } from 'lucide-react'
+import type { Task } from '../../types'
+import { STATUSES, PRIORITIES, TASK_TYPES } from '../../types'
+import { SubtaskList } from '../subtasks/SubtaskList'
+import { NotesEditor } from '../common/NotesEditor'
+import { AttachmentsPanel } from '../common/AttachmentsPanel'
+import { LinksPanel } from '../common/LinksPanel'
+import { useStore } from '../../store'
+import { format } from 'date-fns'
 
-export const TaskDrawer: React.FC = () => {
-    const { drawerTaskId, setDrawerTask, tasks, features } = useAppStore();
-    const [task, setTask] = useState<Task | null>(null);
-    const [feature, setFeature] = useState<Feature | null>(null);
+export function TaskDrawer() {
+  const {
+    drawerTaskId,
+    closeDrawer,
+    updateTask,
+    tasks,
+    features,
+  } = useStore()
 
-    useEffect(() => {
-        if (!drawerTaskId) return;
-        const t = tasks.find(task => task.id === drawerTaskId);
-        if (t) {
-            setTask(t);
-            if (t.feature_id) {
-                setFeature(features.find(f => f.id === t.feature_id) || null);
-            }
-        }
-    }, [drawerTaskId, tasks, features]);
+  const [task, setTask] = useState<Task | null>(null)
+  const [editingName, setEditingName] = useState(false)
+  const [nameInput, setNameInput] = useState('')
 
-    if (!task) return null;
+  const storeTask = tasks.find(t => t.id === drawerTaskId)
 
-    return (
-        <div className="fixed right-0 top-0 h-full w-[420px] bg-surface shadow-drawer z-50 animate-slide-in-right flex flex-col border-l border-border-base">
-            <header className="flex items-center justify-between p-4 border-b border-border-light">
-                <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-full bg-border-light text-text-secondary text-[10px] font-bold uppercase">
-                        {task.type}
-                    </span>
-                </div>
-                <button
-                    onClick={() => setDrawerTask(null)}
-                    className="p-1 hover:bg-canvas rounded-lg transition-colors"
-                >
-                    <X size={18} className="text-text-secondary" />
-                </button>
-            </header>
+  useEffect(() => {
+    if (drawerTaskId) {
+      window.api.tasks.get(drawerTaskId).then(t => {
+        setTask(t)
+        setNameInput(t?.name ?? '')
+      })
+    }
+  }, [drawerTaskId])
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-8">
-                <div className="space-y-1">
-                    <input
-                        className="text-xl font-bold text-text-base outline-none w-full bg-transparent"
-                        value={task.name}
-                        onChange={async (e) => {
-                            const name = e.target.value;
-                            await window.api.tasks.update(task.id, { name });
-                            // Update store local state
-                            useAppStore.getState().patchTaskLocal(task.id, { name });
-                        }}
-                    />
-                    <p className="text-text-secondary text-sm">Task details and management</p>
-                </div>
+  // Keep in sync with store updates
+  useEffect(() => {
+    if (storeTask) setTask(storeTask)
+  }, [storeTask])
 
-                <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-semibold text-text-muted uppercase flex items-center gap-1">
-                            <Tag size={10} /> Status
-                        </label>
-                        <select
-                            className="input-base"
-                            value={task.status}
-                            onChange={async (e) => {
-                                const status = e.target.value as any;
-                                await window.api.tasks.updateStatus(task.id, status);
-                                useAppStore.getState().patchTaskLocal(task.id, { status });
-                            }}
-                        >
-                            <option value="backlog">Backlog</option>
-                            <option value="in_progress">In Progress</option>
-                            <option value="completed">Completed</option>
-                            <option value="on_hold">On Hold</option>
-                            <option value="cancelled">Cancelled</option>
-                        </select>
-                    </div>
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-semibold text-text-muted uppercase flex items-center gap-1">
-                            <Trophy size={10} /> Priority
-                        </label>
-                        <select
-                            className="input-base"
-                            value={task.priority}
-                            onChange={async (e) => {
-                                const priority = e.target.value as any;
-                                await window.api.tasks.update(task.id, { priority });
-                                useAppStore.getState().patchTaskLocal(task.id, { priority });
-                            }}
-                        >
-                            <option value="low">Low</option>
-                            <option value="medium">Medium</option>
-                            <option value="high">High</option>
-                            <option value="urgent">Urgent</option>
-                        </select>
-                    </div>
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-semibold text-text-muted uppercase flex items-center gap-1">
-                            <Calendar size={10} /> Due Date
-                        </label>
-                        <input
-                            type="date"
-                            className="input-base"
-                            value={task.due_date || ''}
-                            onChange={async (e) => {
-                                const due_date = e.target.value;
-                                await window.api.tasks.update(task.id, { due_date });
-                                useAppStore.getState().patchTaskLocal(task.id, { due_date });
-                            }}
-                        />
-                    </div>
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-semibold text-text-muted uppercase flex items-center gap-1">
-                            <Folder size={10} /> Project
-                        </label>
-                        <select
-                            className="input-base"
-                            value={task.feature_id || ''}
-                            onChange={async (e) => {
-                                const feature_id = e.target.value;
-                                await window.api.tasks.update(task.id, { feature_id: feature_id || undefined });
-                                useAppStore.getState().patchTaskLocal(task.id, { feature_id: feature_id || undefined });
-                            }}
-                        >
-                            <option value="">No Project</option>
-                            {features.map(f => (
-                                <option key={f.id} value={f.id}>{f.name}</option>
-                            ))}
-                        </select>
-                    </div>
-                </div>
+  if (!task || !drawerTaskId) return null
 
-                <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                        <h3 className="text-xs font-bold text-text-base uppercase tracking-wider">Subtasks</h3>
-                        <span className="text-[10px] text-text-muted">
-                            {task.completed_subtask_count || 0} / {task.subtask_count || 0}
-                        </span>
-                    </div>
-                    <SubtaskList taskId={task.id} />
-                </div>
+  const update = async (data: Partial<Task>) => {
+    await updateTask(task.id, data)
+    setTask(prev => (prev ? { ...prev, ...data } : prev))
+  }
 
-                <div className="space-y-3">
-                    <h3 className="text-xs font-bold text-text-base uppercase tracking-wider flex items-center gap-2">
-                        <FileText size={14} /> Notes
-                    </h3>
-                    <NotesEditor entityType="task" entityId={task.id} />
-                </div>
+  const saveName = () => {
+    if (nameInput.trim() && nameInput !== task.name) {
+      update({ name: nameInput.trim() })
+    }
+    setEditingName(false)
+  }
 
-                <div className="space-y-3">
-                    <h3 className="text-xs font-bold text-text-base uppercase tracking-wider flex items-center gap-2">
-                        <Paperclip size={14} /> Files
-                    </h3>
-                    <AttachmentsPanel entityType="task" entityId={task.id} />
-                </div>
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end pointer-events-none">
 
-                <div className="space-y-3">
-                    <h3 className="text-xs font-bold text-text-base uppercase tracking-wider flex items-center gap-2">
-                        <LinkIcon size={14} /> Links
-                    </h3>
-                    <LinksPanel entityType="task" entityId={task.id} />
-                </div>
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 pointer-events-auto"
+        onClick={closeDrawer}
+      />
 
-                <footer className="pt-8 pb-4 text-[10px] text-text-muted space-y-1 border-t border-border-light">
-                    <div className="flex justify-between">
-                        <span>Created: {task.created_at}</span>
-                    </div>
-                    <div className="flex justify-between">
-                        <span>Updated: {task.updated_at}</span>
-                    </div>
-                </footer >
-            </div>
+      {/* Drawer panel */}
+      <div className="relative w-[420px] h-full bg-surface shadow-drawer flex flex-col pointer-events-auto animate-slide-in-right overflow-hidden">
+
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border-light bg-surface">
+          <div className="flex items-center gap-2">
+            <span className={`tag text-xs ${getTypeStyle(task.type)}`}>
+              {task.type}
+            </span>
+          </div>
+
+          <button
+            onClick={closeDrawer}
+            className="p-1 rounded-lg hover:bg-canvas text-text-muted"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-    );
-};
+
+        <div className="flex-1 overflow-y-auto">
+
+          {/* Task name */}
+          <div className="px-4 pt-4 pb-3 border-b border-border-light">
+
+            {editingName ? (
+              <input
+                autoFocus
+                className="w-full text-base font-semibold bg-transparent outline-none border-b-2 border-accent text-text-base pb-1"
+                value={nameInput}
+                onChange={e => setNameInput(e.target.value)}
+                onBlur={saveName}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') saveName()
+                  if (e.key === 'Escape') {
+                    setNameInput(task.name)
+                    setEditingName(false)
+                  }
+                }}
+              />
+            ) : (
+              <h2
+                className="text-base font-semibold text-text-base cursor-text hover:bg-canvas rounded-lg px-1 -mx-1 py-0.5 group flex items-start gap-2"
+                onClick={() => setEditingName(true)}
+              >
+                {task.name}
+                <Pencil className="w-3 h-3 text-text-muted opacity-0 group-hover:opacity-100 mt-1 flex-shrink-0" />
+              </h2>
+            )}
+          </div>
+
+          {/* Properties grid */}
+          <div className="px-4 py-3 border-b border-border-light space-y-2">
+
+            <div className="grid grid-cols-2 gap-2">
+
+              {/* Status */}
+              <PropRow label="Status">
+                <select
+                  className="text-xs border border-border-base rounded-lg px-2 py-1 bg-surface outline-none focus:ring-1 focus:ring-accent"
+                  value={task.status}
+                  onChange={e =>
+                    update({ status: e.target.value as Task['status'] })
+                  }
+                >
+                  {STATUSES.map(s => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </PropRow>
+
+              {/* Priority */}
+              <PropRow label="Priority">
+                <select
+                  className="text-xs border border-border-base rounded-lg px-2 py-1 bg-surface outline-none focus:ring-1 focus:ring-accent"
+                  value={task.priority}
+                  onChange={e =>
+                    update({ priority: e.target.value as Task['priority'] })
+                  }
+                >
+                  {PRIORITIES.map(p => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </PropRow>
+
+              {/* Type */}
+              <PropRow label="Type">
+                <select
+                  className="text-xs border border-border-base rounded-lg px-2 py-1 bg-surface outline-none focus:ring-1 focus:ring-accent"
+                  value={task.type}
+                  onChange={e =>
+                    update({ type: e.target.value })
+                  }
+                >
+                  {TASK_TYPES.map(t => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </PropRow>
+
+              {/* Due date */}
+              <PropRow label="Due Date">
+                <input
+                  type="date"
+                  className="text-xs border border-border-base rounded-lg px-2 py-1 bg-surface outline-none focus:ring-1 focus:ring-accent"
+                  value={task.due_date ?? ''}
+                  onChange={e =>
+                    update({
+                      due_date: e.target.value || undefined,
+                    })
+                  }
+                />
+              </PropRow>
+
+            </div>
+
+            {/* Project - full width row */}
+<PropRow label="Project">
+  <select
+    className="text-xs border border-border-base rounded-lg px-2 py-1 bg-surface outline-none focus:ring-1 focus:ring-accent w-full"
+    value={task.feature_id ?? ''}
+    onChange={e =>
+      update({
+        feature_id: e.target.value || undefined,
+      })
+    }
+  >
+    <option value="">No project</option>
+
+    {features.map(f => (
+      <option key={f.id} value={f.id}>
+        {f.name}
+      </option>
+    ))}
+  </select>
+</PropRow>
+
+</div>
+
+{/* — Subtasks — */}
+<Section label="Subtasks">
+  <SubtaskList taskId={task.id} />
+</Section>
+
+{/* — Notes — */}
+<Section label="Notes">
+  <NotesEditor
+    entityType="task"
+    entityId={task.id}
+  />
+</Section>
+
+{/* — Files — */}
+<Section label="Files">
+  <AttachmentsPanel
+    entityType="task"
+    entityId={task.id}
+  />
+</Section>
+
+{/* — Links — */}
+<Section label="Links">
+  <LinksPanel
+    entityType="task"
+    entityId={task.id}
+  />
+</Section>
+
+</div>
+
+{/* Footer: created date */}
+<div className="px-4 py-2 border-t border-border-light bg-canvas">
+  <p className="text-xs text-text-muted">
+    Created{' '}
+    {format(new Date(task.created_at), 'MMM d, yyyy')}
+    {' · '}
+    Updated{' '}
+    {format(new Date(task.updated_at), 'MMM d')}
+  </p>
+</div>
+
+</div>
+</div>
+)
+}
+
+function Section({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="border-b border-border-light">
+      <p className="px-4 pt-3 pb-1 text-xs font-semibold text-text-muted uppercase tracking-wide">
+        {label}
+      </p>
+
+      <div className="px-4 pb-4">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function PropRow({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div>
+      <p className="text-xs text-text-muted mb-1">
+        {label}
+      </p>
+
+      {children}
+    </div>
+  )
+}
+
+const typeColorMap: Record<string, string> = {
+  feature: 'bg-inprogress-bg text-inprogress-fg',
+  bug: 'bg-cancelled-bg text-cancelled-fg',
+  chore: 'bg-backlog-bg text-backlog-fg',
+  research: 'bg-learn-bg text-learn-fg',
+  design: 'bg-other-bg text-other-fg',
+  docs: 'bg-side-bg text-side-fg',
+  other: 'bg-backlog-bg text-backlog-fg',
+}
+
+function getTypeStyle(type: string) {
+  return typeColorMap[type] ?? typeColorMap.other
+}
+ 

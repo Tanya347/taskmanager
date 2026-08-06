@@ -18,7 +18,7 @@ export function registerLearningSubtopicHandlers() {
     ipcMain.handle('learning:subtopics:listByField', async (_, fieldId: string) => {
         const conn = getConnection()
         const [rows] = await conn.execute<RowDataPacket[]>(`
-                SELECT s.*, t.name AS topic_name, t.field)id
+                SELECT s.*, t.name AS topic_name, t.field_id
                 FROM learning_subtopics s
                 JOIN learning_topics t ON t.id = s.topic_id
                 WHERE t.field_id = ?
@@ -65,7 +65,7 @@ export function registerLearningSubtopicHandlers() {
         const values: (string | number | null)[] = []
         for(const f of fields) {
             if(f in data) { 
-                updates.push('${f} = ?');
+                updates.push(`${f} = ?`);
                 values.push((data[f] as string | number | null) ?? null)
             }
         }

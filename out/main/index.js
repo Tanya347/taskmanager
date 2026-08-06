@@ -132,7 +132,7 @@ async function initSchema() {
             id VARCHAR(36) PRIMARY KEY,
             entity_type ENUM('feature', 'task', 'subtask') NOT NULL,
             entity_id VARCHAR(36) NOT NULL,
-            file_name VARCHAR(255) NOT NUL,
+            file_name VARCHAR(255) NOT NULL,
             file_path VARCHAR(1000) NOT NULL,
             file_type VARCHAR(100),
             file_size BIGINT,
@@ -154,8 +154,8 @@ async function initSchema() {
             id VARCHAR(36) PRIMARY KEY,
             entity_type ENUM('feature', 'task', 'subtask') NOT NULL,
             name VARCHAR(100) NOT NULL,
-            field_type ENUM('text', 'date', 'number', 'single_select, 'multi_select') NOT NULL,
-            options text.
+            field_type ENUM('text', 'date', 'number', 'single_select', 'multi_select') NOT NULL,
+            options text,
             position INT DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -168,14 +168,14 @@ async function initSchema() {
             value TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY def_entity (definition_id, entity_id)
+            UNIQUE KEY def_entity (definition_id, entity_id),
             FOREIGN KEY(definition_id) REFERENCES property_definitions(id) ON DELETE CASCADE
         )
     `);
   await conn.execute(`
         CREATE TABLE IF NOT EXISTS flowcharts (
             id VARCHAR(36) PRIMARY KEY,
-            date DATE NOT NULL
+            date DATE NOT NULL,
             nodes LONGTEXT,
             edges LONGTEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -187,8 +187,12 @@ async function initSchema() {
     await conn.execute("ALTER TABLE journal_entries ADD COLUMN color VARCHAR(30) AFTER category");
   } catch {
   }
+  try {
+    await conn.execute("RENAME TABLE fields TO learning_fields");
+  } catch {
+  }
   await conn.execute(`
-        CREATE TABLE IF NOT EXISTS fields (
+        CREATE TABLE IF NOT EXISTS learning_fields (
             id VARCHAR(36) PRIMARY KEY,
             name VARCHAR(255) NOT NULL,
             description TEXT,
@@ -241,7 +245,7 @@ async function initSchema() {
             id VARCHAR(36) PRIMARY KEY,
             entity_type ENUM('field', 'topic', 'subtopic') NOT NULL,
             entity_id VARCHAR(36) NOT NULL,
-            file_name VARCHAR(255) NOT NUL,
+            file_name VARCHAR(255) NOT NULL,
             file_path VARCHAR(1000) NOT NULL,
             file_type VARCHAR(100),
             file_size BIGINT,
@@ -266,7 +270,7 @@ async function initSchema() {
             edges LONGTEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY unique_topic (entity_type, entity_id)
+            UNIQUE KEY unique_topic (topic_id)
         )
     `);
   await conn.execute(`
@@ -304,7 +308,7 @@ async function initSchema() {
   await conn.execute(`
         CREATE TABLE IF NOT EXISTS flowchart_canvases (
             id VARCHAR(36) PRIMARY KEY,
-            name VARCHAR(1OO) NOT NULL,
+            name VARCHAR(100) NOT NULL,
             nodes LONGTEXT,
             edges LONGTEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -317,7 +321,7 @@ function registerFeatureHandlers() {
   electron.ipcMain.handle("features:list", async (_, category) => {
     const conn = getConnection();
     let sql = `
-            SELECT f.*
+            SELECT f.*,
                 COUNT(t.id) AS task_count,
                 SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END) AS completed_task_count
             FROM features f
@@ -378,7 +382,7 @@ function registerTaskHandlers() {
   electron.ipcMain.handle("tasks:list", async (_, featureId) => {
     const conn = getConnection();
     let sql = `
-            SELECT t.*
+            SELECT t.*,
                 COUNT(s.id) AS subtask_count,
                 SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END) AS completed_subtask_count
             FROM tasks t
@@ -559,7 +563,7 @@ function registerScratchNoteHandlers() {
   electron.ipcMain.handle("scratch:saveContent", async (_, id, content) => {
     const conn = getConnection();
     await conn.execute(
-      "UPDATE scratch_notes SET content=?, update_at = CURRENT_TIMESTAMP WHERE id = ?",
+      "UPDATE scratch_notes SET content=?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
       [content, id]
     );
   });
@@ -799,10 +803,10 @@ function registerFlowchartHandlers() {
   });
 }
 function registerNoteHandlers() {
-  electron.ipcMain.handle("notes:get", async (_, entityType, entityId) => {
+  electron.ipcMain.handle("notes:list", async (_, entityType, entityId) => {
     const conn = getConnection();
     const [rows] = await conn.execute(
-      "SELECT * FROM notes WHERE entity_type = ? AND entity_type = ?",
+      "SELECT * FROM notes WHERE entity_type = ? AND entity_id = ?",
       [entityType, entityId]
     );
     return rows[0] ?? null;
@@ -834,11 +838,11 @@ function registerLearningFieldsHandlers() {
     const [rows] = await connection2.execute(
       `
         SELECT f.*,
-            COUNT(DISTINCT l.id) AS topic_count
+            COUNT(DISTINCT t.id) AS topic_count,
             SUM(CASE WHEN t.status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress_count,
             COUNT(DISTINCT s.id) AS subtopic_count,
-            SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0) AS completed_subtopic_count
-        FROM learning-fields f
+            SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END) AS completed_subtopic_count
+        FROM learning_fields f
         LEFT JOIN learning_topics t ON t.field_id = f.id
         LEFT JOIN learning_subtopics s ON s.topic_id = t.id
         GROUP BY f.id
@@ -884,7 +888,7 @@ function registerLearningFieldsHandlers() {
   });
 }
 function registerLearningTopicHandlers() {
-  electron.ipcMain.handle("learning: topics:list", async (_, fieldId) => {
+  electron.ipcMain.handle("learning:topics:list", async (_, fieldId) => {
     const conn = getConnection();
     const [rows] = await conn.execute(`
             SELECT t.*,
@@ -901,7 +905,7 @@ function registerLearningTopicHandlers() {
   electron.ipcMain.handle("learning:topics:create", async (_, data) => {
     const conn = getConnection();
     const id = crypto.randomUUID();
-    const now = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace("T", "");
+    const now = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace("T", " ");
     const [posRows] = await conn.execute(
       "SELECT COALESCE(MAX(position), 1) + 1 AS next_pos FROM learning_topics WHERE field_id = ?",
       [data.field_id]
@@ -915,7 +919,7 @@ function registerLearningTopicHandlers() {
       `
             SELECT t.*, COUNT(s.id) AS subtopic_count, SUM(CASE WHEN s.status='completed' THEN 1 ELSE 0 END) AS completed_subtopic_count
             FROM learning_topics t LEFT JOIN learning_subtopics s ON s.topic_id= t.id
-            WHERE t.id? GROUP BY t.id`,
+            WHERE t.id = ? GROUP BY t.id`,
       [id]
     );
     return rows[0];
@@ -927,7 +931,7 @@ function registerLearningTopicHandlers() {
     const values = [];
     for (const f of fields) {
       if (f in data) {
-        updates.push("${f} = ?");
+        updates.push(`${f} = ?`);
         values.push(data[f] ?? null);
       }
     }
@@ -952,7 +956,7 @@ function registerLearningSubtopicHandlers() {
   electron.ipcMain.handle("learning:subtopics:listByField", async (_, fieldId) => {
     const conn = getConnection();
     const [rows] = await conn.execute(`
-                SELECT s.*, t.name AS topic_name, t.field)id
+                SELECT s.*, t.name AS topic_name, t.field_id
                 FROM learning_subtopics s
                 JOIN learning_topics t ON t.id = s.topic_id
                 WHERE t.field_id = ?
@@ -995,7 +999,7 @@ function registerLearningSubtopicHandlers() {
     const values = [];
     for (const f of fields) {
       if (f in data) {
-        updates.push("${f} = ?");
+        updates.push(`${f} = ?`);
         values.push(data[f] ?? null);
       }
     }
@@ -1009,10 +1013,10 @@ function registerLearningSubtopicHandlers() {
   });
 }
 function registerLearningNoteHandlers() {
-  electron.ipcMain.handle("learning:notes:get", async (_, entityType, entityId) => {
+  electron.ipcMain.handle("learning:notes:list", async (_, entityType, entityId) => {
     const conn = getConnection();
     const [rows] = await conn.execute(
-      "SELECT * FROM learning_notes WHERE entity_type = ? AND entity_type = ?",
+      "SELECT * FROM learning_notes WHERE entity_type = ? AND entity_id = ?",
       [entityType, entityId]
     );
     return rows[0] ?? null;

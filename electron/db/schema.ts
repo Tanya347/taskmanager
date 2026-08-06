@@ -93,8 +93,8 @@ export async function initSchema(): Promise<void> {
             id VARCHAR(36) PRIMARY KEY,
             entity_type ENUM('feature', 'task', 'subtask') NOT NULL,
             name VARCHAR(100) NOT NULL,
-            field_type ENUM('text', 'date', 'number', 'single_select, 'multi_select') NOT NULL,
-            options text.
+            field_type ENUM('text', 'date', 'number', 'single_select', 'multi_select') NOT NULL,
+            options text,
             position INT DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -108,7 +108,7 @@ export async function initSchema(): Promise<void> {
             value TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY def_entity (definition_id, entity_id)
+            UNIQUE KEY def_entity (definition_id, entity_id),
             FOREIGN KEY(definition_id) REFERENCES property_definitions(id) ON DELETE CASCADE
         )
     `)
@@ -116,7 +116,7 @@ export async function initSchema(): Promise<void> {
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS flowcharts (
             id VARCHAR(36) PRIMARY KEY,
-            date DATE NOT NULL
+            date DATE NOT NULL,
             nodes LONGTEXT,
             edges LONGTEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -129,8 +129,10 @@ export async function initSchema(): Promise<void> {
 
     // LEARNING
 
+    try { await conn.execute('RENAME TABLE fields TO learning_fields')} catch { /* ignore */ }
+
     await conn.execute(`
-        CREATE TABLE IF NOT EXISTS fields (
+        CREATE TABLE IF NOT EXISTS learning_fields (
             id VARCHAR(36) PRIMARY KEY,
             name VARCHAR(255) NOT NULL,
             description TEXT,
@@ -214,7 +216,7 @@ export async function initSchema(): Promise<void> {
             edges LONGTEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY unique_topic (entity_type, entity_id)
+            UNIQUE KEY unique_topic (topic_id)
         )
     `)
 
@@ -260,7 +262,7 @@ export async function initSchema(): Promise<void> {
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS flowchart_canvases (
             id VARCHAR(36) PRIMARY KEY,
-            name VARCHAR(1OO) NOT NULL,
+            name VARCHAR(100) NOT NULL,
             nodes LONGTEXT,
             edges LONGTEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

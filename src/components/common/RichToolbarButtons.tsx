@@ -181,7 +181,7 @@ export function RichToolbarButtons({editor, btnClass = DEFAULT_BTN, activeClass 
                 colors={TEXT_COLORS}
                 onSelect={color => {
                     applyWithRestoredSel(chain => {
-                        if(color === '') chain.unsetTextStyle().run()
+                        if(color === '') chain.unsetColor().run()
                         else chain.setColor(color).run()
                     })
                 }}

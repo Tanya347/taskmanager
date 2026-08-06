@@ -7,7 +7,7 @@ export function registerFeatureHandlers() {
     ipcMain.handle('features:list', async(_, category?: string) => {
         const conn = getConnection()
         let sql = `
-            SELECT f.*
+            SELECT f.*,
                 COUNT(t.id) AS task_count,
                 SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END) AS completed_task_count
             FROM features f

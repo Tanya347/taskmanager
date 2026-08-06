@@ -43,7 +43,7 @@ export function registerScratchNoteHandlers() {
     ipcMain.handle('scratch:saveContent', async (_, id: string, content: string) => {
         const conn = getConnection()
         await conn.execute(
-            'UPDATE scratch_notes SET content=?, update_at = CURRENT_TIMESTAMP WHERE id = ?',
+            'UPDATE scratch_notes SET content=?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
             [content, id]
         )
     })
