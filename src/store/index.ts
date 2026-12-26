@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { format } from 'date-fns'
 import type {
   Feature,
   Task,
@@ -88,16 +89,12 @@ interface AppState {
   updateTask: (
     id: string,
     data: Partial<Task>
-  ) => Promise<void>
+  ) => Promise<Partial<Task>>
   deleteTask: (id: string) => Promise<void>
   deleteTasks: (ids: string[]) => Promise<void>
   moveTask: (
     taskId: string,
     newStatus: string
-  ) => Promise<void>
-  moveTaskToToday: (taskId: string) => Promise<void>
-  rolloverOverdueToToday: (
-    taskIds: string[]
   ) => Promise<void>
   patchTaskLocal: (
     id: string,
@@ -232,14 +229,19 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   createFeature: async (data) => {
-  const feature = await window.api.features.create(data)
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const enriched = { ...data }
+  if (data.status === 'in_progress') enriched.start_date ||= today
+  if (data.status === 'completed' || data.status === 'cancelled') enriched.due_date ||= today
+
+  const feature = await window.api.features.create(enriched)
   set(s => ({ features: [feature, ...s.features] }))
   return feature
 },
 
 updateFeature: async (id, data) => {
   const current = get().features.find(f => f.id === id)
-  const today = new Date().toISOString().split('T')[0]
+  const today = format(new Date(), 'yyyy-MM-dd')
   const enriched = { ...data }
 
   // Implicit date tracking: assign start_date on first move to in_progress
@@ -260,6 +262,17 @@ updateFeature: async (id, data) => {
     !enriched.due_date
   ) {
     enriched.due_date = today
+  }
+
+  // Moved back to backlog / on hold: clear start_date, unless a new one was entered in the same edit.
+  // due_date is kept because it is a deadline the user may have typed in.
+  if (
+    current &&
+    (data.status === 'backlog' || data.status === 'on_hold') &&
+    data.status !== current.status &&
+    (!data.start_date || data.start_date === current.start_date)
+  ) {
+    enriched.start_date = undefined
   }
 
   await window.api.features.update(id, enriched)
@@ -305,13 +318,15 @@ createTask: async (data) => {
 },
 
 updateTask: async (id, data) => {
-  await window.api.tasks.update(id, data)
+  const dates = await window.api.tasks.update(id, data)
+  const applied = { ...data, ...dates }
 
   set(s => ({
     tasks: s.tasks.map(t =>
-      t.id === id ? { ...t, ...data } : t
+      t.id === id ? { ...t, ...applied } : t
     )
   }))
+  return applied
 },
 
 deleteTask: async (id) => {
@@ -331,46 +346,14 @@ deleteTasks: async (ids) => {
 },
 
 moveTask: async (taskId, newStatus) => {
-  await window.api.tasks.updateStatus(taskId, newStatus as Task['status'])
+  const dates = await window.api.tasks.updateStatus(taskId, newStatus as Task['status'])
+  // The board hides completed tasks by updated_at, so keep it current ('YYYY-MM-DD HH:MM:SS', UTC)
+  const updated_at = new Date().toISOString().slice(0, 19).replace('T', ' ')
 
   set(s => ({
     tasks: s.tasks.map(t =>
       t.id === taskId
-        ? { ...t, status: newStatus as Task['status'] }
-        : t
-    )
-  }))
-},
-
-moveTaskToToday: async (taskId) => {
-  const today = new Date().toISOString().split('T')[0]
-
-  await window.api.tasks.update(taskId, {
-    due_date: today
-  })
-
-  set(s => ({
-    tasks: s.tasks.map(t =>
-      t.id === taskId
-        ? { ...t, due_date: today }
-        : t
-    )
-  }))
-},
-
-rolloverOverdueToToday: async (taskIds) => {
-  const today = new Date().toISOString().split('T')[0]
-
-  for (const id of taskIds) {
-    await window.api.tasks.update(id, {
-      due_date: today
-    })
-  }
-
-  set(s => ({
-    tasks: s.tasks.map(t =>
-      taskIds.includes(t.id)
-        ? { ...t, due_date: today }
+        ? { ...t, status: newStatus as Task['status'], ...dates, updated_at }
         : t
     )
   }))

@@ -125,7 +125,7 @@ export function SubtaskList({ taskId }: Props) {
             <div className="flex items-center gap-2 mb-2">
                 <div className="flex-1 h-1 bg-border-base rounded-full overflow-hidden">
                     <div className="h-full bg-completed-fg rounded-full transition-all"
-                        style={{width: `{(completed / total) * 100}%`}}
+                        style={{width: `${(completed / total) * 100}%`}}
                     />
                 </div>
             </div>

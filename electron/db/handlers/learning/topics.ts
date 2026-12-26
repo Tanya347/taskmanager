@@ -11,7 +11,12 @@ export function registerLearningTopicHandlers() {
                 COUNT(s.id) AS subtopic_count,
                 SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END) AS completed_subtopic_count
                 FROM learning_topics t
-                LEFT JOIN learning_subtopics s ON s.topic_id = t.id
+                LEFT JOIN (
+                    SELECT topic_id, id AS subtopic_id FROM learning_subtopics
+                    UNION
+                    SELECT topic_id, subtopic_id FROM learning_subtopic_topics
+                ) m ON m.topic_id = t.id
+                LEFT JOIN learning_subtopics s ON s.id = m.subtopic_id
                 WHERE t.field_id = ?
                 GROUP BY t.id
                 ORDER BY t.position ASC, t.created_at ASC
@@ -58,6 +63,21 @@ export function registerLearningTopicHandlers() {
 
     ipcMain.handle('learning:topics:delete', async (_, id: string) => {
         const conn = getConnection()
+        // Deleting a topic cascades to its subtopics, so first hand over any that also live in another topic
+        await conn.execute(`
+            UPDATE learning_subtopics s
+            JOIN (
+                SELECT subtopic_id, MIN(topic_id) AS topic_id
+                FROM learning_subtopic_topics
+                GROUP BY subtopic_id
+            ) other ON other.subtopic_id = s.id
+            SET s.topic_id = other.topic_id
+            WHERE s.topic_id = ?
+        `, [id])
+        await conn.execute(`
+            DELETE x FROM learning_subtopic_topics x
+            JOIN learning_subtopics s ON s.id = x.subtopic_id AND s.topic_id = x.topic_id
+        `)
         await conn.execute('DELETE FROM learning_topics WHERE id = ?', [id])
     })
 }

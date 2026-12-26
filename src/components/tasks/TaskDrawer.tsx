@@ -41,8 +41,8 @@ export function TaskDrawer() {
   if (!task || !drawerTaskId) return null
 
   const update = async (data: Partial<Task>) => {
-    await updateTask(task.id, data)
-    setTask(prev => (prev ? { ...prev, ...data } : prev))
+    const applied = await updateTask(task.id, data)
+    setTask(prev => (prev ? { ...prev, ...applied } : prev))
   }
 
   const saveName = () => {
@@ -176,6 +176,34 @@ export function TaskDrawer() {
                   onChange={e =>
                     update({
                       due_date: e.target.value || undefined,
+                    })
+                  }
+                />
+              </PropRow>
+
+              {/* Start Date */}
+              <PropRow label="Start Date">
+                <input
+                  type="date"
+                  className="text-xs border border-border-base rounded-lg px-2 py-1 bg-surface outline-none focus:ring-1 focus:ring-accent"
+                  value={task.start_date ?? ''}
+                  onChange={e =>
+                    update({
+                      start_date: e.target.value || undefined,
+                    })
+                  }
+                />
+              </PropRow>
+
+              {/* End Date */}
+              <PropRow label="End Date">
+                <input
+                  type="date"
+                  className="text-xs border border-border-base rounded-lg px-2 py-1 bg-surface outline-none focus:ring-1 focus:ring-accent"
+                  value={task.end_date ?? ''}
+                  onChange={e =>
+                    update({
+                      end_date: e.target.value || undefined,
                     })
                   }
                 />

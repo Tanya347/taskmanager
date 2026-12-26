@@ -1,4 +1,4 @@
-import { Feature, Task, Subtask, Note, Attachment, Link, PropertyDefinition, PropertyValue, DBConfig, EntityType, JournalDateGroup } from './types';
+import { Feature, Task, Subtask, Note, Attachment, Link, PropertyDefinition, PropertyValue, DBConfig, EntityType, JournalDateGroup, StatusDates } from './types';
 
 export interface ElectronAPI {
     config: {
@@ -18,10 +18,10 @@ export interface ElectronAPI {
         list(featureId?: string): Promise<Task[]>;
         get(id: string): Promise<Task>;
         create(data: Partial<Task>): Promise<Task>;
-        update(id: string, data: Partial<Task>): Promise<void>;
+        update(id: string, data: Partial<Task>): Promise<StatusDates>;
         delete(id: string): Promise<void>;
         deleteMany(ids: string[]): Promise<void>;
-        updateStatus(id: string, status: string): Promise<void>;
+        updateStatus(id: string, status: string): Promise<StatusDates>;
         reorder(updates: { id: string, position: number }[]): Promise<void>;
     };
     subtasks: {
@@ -91,7 +91,7 @@ export interface ElectronAPI {
             listByField(fieldId: string): Promise<any[]>;
             inProgress(): Promise<any[]>;
             create(data: any): Promise<any>;
-            update(id: string, data: unknown): Promise<void>;
+            update(id: string, data: unknown): Promise<StatusDates>;
             delete(id: string): Promise<void>;
         };
         notes: {

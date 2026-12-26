@@ -8,7 +8,7 @@ export async function initSchema(): Promise<void> {
             id VARCHAR(36) PRIMARY KEY,
             name VARCHAR(255) NOT NULL,
             description TEXT,
-            status ENUM('backlog','in_progress','completed','cancelled') NOT NULL DEFAULT 'backlog',
+            status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog',
             category ENUM('work','side_project','learning','other') NOT NULL DEFAULT 'work',
             priority ENUM('low','medium','high','urgent') NOT NULL DEFAULT 'medium',
             start_date DATE,
@@ -26,7 +26,7 @@ export async function initSchema(): Promise<void> {
             feature_id VARCHAR(36),
             name VARCHAR(255) NOT NULL,
             description TEXT,
-            status ENUM('backlog','in_progress','completed','cancelled') NOT NULL DEFAULT 'backlog',
+            status ENUM('backlog','prioritized','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog',
             priority ENUM('low', 'medium', 'high', 'urgent') NOT NULL DEFAULT 'medium',
             type VARCHAR(50) DEFAULT 'feature',
             due_date DATE,
@@ -43,7 +43,7 @@ export async function initSchema(): Promise<void> {
             task_id VARCHAR(36) NOT NULL,
             name VARCHAR(255) NOT NULL,
             description TEXT,
-            status ENUM('backlog','in_progress','completed','cancelled') NOT NULL DEFAULT 'backlog',
+            status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog',
             due_date DATE,
             position INT DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -162,7 +162,7 @@ export async function initSchema(): Promise<void> {
             topic_id VARCHAR(36) NOT NULL,
             name VARCHAR(255) NOT NULL,
             description TEXT,
-            status ENUM('not_started','in_progress','on_hold','completed') NOT NULL DEFAULT 'not_started',
+            status ENUM('not_started','prioritized','in_progress','on_hold','completed') NOT NULL DEFAULT 'not_started',
             start_date DATE,
             end_date DATE,
             position INT DEFAULT 0,
@@ -232,6 +232,18 @@ export async function initSchema(): Promise<void> {
         )
     `)
 
+    // Additional topics a subtopic belongs to (its main parent stays in learning_subtopics.topic_id)
+    await conn.execute(`
+        CREATE TABLE IF NOT EXISTS learning_subtopic_topics (
+            subtopic_id VARCHAR(36) NOT NULL,
+            topic_id VARCHAR(36) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (subtopic_id, topic_id),
+            FOREIGN KEY (subtopic_id) REFERENCES learning_subtopics(id) ON DELETE CASCADE,
+            FOREIGN KEY (topic_id) REFERENCES learning_topics(id) ON DELETE CASCADE
+        )
+    `)
+
     // JOURNAL
 
     await conn.execute(`
@@ -270,4 +282,14 @@ export async function initSchema(): Promise<void> {
             UNIQUE KEY unique_name (name)
         )
     `)
+
+    // Start / end dates, assigned automatically on status changes (see status-dates.ts)
+    for(const column of ['start_date', 'end_date']) {
+        try { await conn.execute(`ALTER TABLE tasks ADD COLUMN ${column} DATE`) } catch { /* already exists */ }
+    }
+
+    try { await conn.execute("ALTER TABLE learning_subtopics MODIFY COLUMN status ENUM('not_started','prioritized','in_progress','on_hold','completed') NOT NULL DEFAULT 'not_started'") } catch { /* already exists or failed */ }
+    try { await conn.execute("ALTER TABLE features MODIFY COLUMN status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog'") } catch { /* already exists or failed */ }
+    try { await conn.execute("ALTER TABLE tasks MODIFY COLUMN status ENUM('backlog','prioritized','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog'") } catch { /* already exists or failed */ }
+    try { await conn.execute("ALTER TABLE subtasks MODIFY COLUMN status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog'") } catch { /* already exists or failed */ }
 }

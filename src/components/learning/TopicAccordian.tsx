@@ -217,6 +217,11 @@ export function TopicAccordion({
                     </span>
 
                     <div className="flex items-center gap-2">
+                      {!!sub.extra_topic_ids?.length && (
+                        <span className="tag bg-accent-light text-accent">
+                          in {sub.extra_topic_ids.length + 1} topics
+                        </span>
+                      )}
                       {(sub.start_date || sub.end_date) && (
                         <span className="text-xs text-text-muted">
                           {sub.start_date
@@ -236,6 +241,7 @@ export function TopicAccordion({
                     </div>
 
                     <button
+                      title={sub.extra_topic_ids?.length ? 'Remove from this topic' : 'Delete subtopic'}
                       className="p-0.5 rounded hover:bg-cancelled-bg text-text-muted hover:text-cancelled-fg opacity-0 group-hover/sub:opacity-100 transition-all"
                       onClick={e => {
                         e.stopPropagation()

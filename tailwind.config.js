@@ -17,6 +17,7 @@ module.exports = {
                 'inprogress-bg': '#D8EAFA', 'inprogress-fg': '#2461A6',  'inprogress-border': '#93BFDE',
                 'completed-bg': '#D8F5E4', 'completed-fg': '#1D7A47', 'completed-border': '#7EC89A',
                 'cancelled-bg': '#FAD8D8', 'cancelled-fg': '#A82525', 'cancelled-border':'#DE9393',
+                'onhold-bg': '#FFFBEB', 'onhold-fg': '#B45309', 'onhold-border': '#FDE68A',
                 'praised-bg': '#EDEOFF', 'praised-fg': '#6B21A8', 'praised-border': '#C4B5FD',
                 'testing-bg': '#FEF3C7', 'testing-fg': '#92400E', 'testing-border': '#FCD34D',
                 // Category

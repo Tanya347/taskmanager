@@ -21,7 +21,7 @@ contextBridge.exposeInMainWorld('api', {
         update: (id: string, data: unknown) => ipcRenderer.invoke('tasks:update', id, data),
         delete: (id: string) => ipcRenderer.invoke('tasks:delete', id),
         deleteMany: (ids: string[]) => ipcRenderer.invoke('tasks:deleteMany', ids),
-        updateStatus: (id: string, status: string) => ipcRenderer.invoke('tasks:updateStatus', id),
+        updateStatus: (id: string, status: string) => ipcRenderer.invoke('tasks:updateStatus', id, status),
         reorder: (updates: unknown) => ipcRenderer.invoke('tasks:reorder', updates),
     },
     subtasks: {

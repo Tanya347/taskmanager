@@ -2,6 +2,7 @@ import { ipcMain } from "electron";
 import { getConnection } from "../connection";
 import { RowDataPacket } from "mysql2";
 import { randomUUID } from "crypto";
+import { datesForNewItem, datesForStatusChange } from "../status-dates";
 
 export function registerTaskHandlers() {
     ipcMain.handle('tasks:list', async(_, featureId?: string) => {
@@ -45,9 +46,10 @@ export function registerTaskHandlers() {
             [data.feature_id as string | null || null, data.status as string || 'backlog']
         )
         const position = (posRows[0] as RowDataPacket).next_pos ?? 0
+        const dates = datesForNewItem(data)
         await conn.execute(
-            `INSERT INTO tasks(id, feature_id, name, description, status, priority, type, due_date, position, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-            [id, data.feature_id || null, data.name, data.description || null, data.status || 'backlog', data.priority || 'medium', data.type || 'feature', data.due_date || null, position, now, now] as any[]
+            `INSERT INTO tasks(id, feature_id, name, description, status, priority, type, due_date, start_date, end_date, position, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+            [id, data.feature_id || null, data.name, data.description || null, data.status || 'backlog', data.priority || 'medium', data.type || 'feature', data.due_date || null, dates.start_date, dates.end_date, position, now, now] as any[]
         )
         const [rows] = await conn.execute<RowDataPacket[]>('SELECT * FROM tasks WHERE id = ?', [id])
         return rows[0]
@@ -55,7 +57,9 @@ export function registerTaskHandlers() {
 
     ipcMain.handle('tasks:update', async(_, id: string, data: Record<string, unknown>) => {
         const conn = getConnection()
-        const fields = ['name','description','status','priority', 'type', 'due_date','position', 'feature_id']
+        const dates = await datesForStatusChange('tasks', id, data.status)
+        data = { ...data, ...dates }
+        const fields = ['name','description','status','priority', 'type', 'due_date', 'start_date', 'end_date', 'position', 'feature_id']
         const updates: string[] = []
         const values: (string | number | null)[] = []
         for(const field of fields) {
@@ -70,14 +74,18 @@ export function registerTaskHandlers() {
             `UPDATE tasks SET ${updates.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
             values
         )
+        return dates
     })
 
     ipcMain.handle('tasks:updateStatus', async(_, id: string, status: string) => {
         const conn = getConnection()
+        const dates = await datesForStatusChange('tasks', id, status)
+        const columns = Object.keys(dates).map(c => `${c} = ?, `).join('')
         await conn.execute(
-            'UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-            [status, id]
+            `UPDATE tasks SET status = ?, ${columns}updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+            [status ?? null, ...Object.values(dates), id ?? null]
         )
+        return dates
     })
 
     ipcMain.handle('tasks:delete', async(_, id: string) => {
@@ -92,7 +100,7 @@ export function registerTaskHandlers() {
         await conn.execute(`DELETE FROM tasks WHERE id IN (${placeholders})`, ids)
     })
 
-    ipcMain.handle('tasks.reorder', async(_, updates: {id: string; position: number}[]) => {
+    ipcMain.handle('tasks:reorder', async(_, updates: {id: string; position: number}[]) => {
         const conn = getConnection()
         for(const {id, position} of updates) {
             await conn.execute('UPDATE tasks SET position = ?  WHERE id = ?', [position, id])

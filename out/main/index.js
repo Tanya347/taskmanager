@@ -75,7 +75,7 @@ async function initSchema() {
             id VARCHAR(36) PRIMARY KEY,
             name VARCHAR(255) NOT NULL,
             description TEXT,
-            status ENUM('backlog','in_progress','completed','cancelled') NOT NULL DEFAULT 'backlog',
+            status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog',
             category ENUM('work','side_project','learning','other') NOT NULL DEFAULT 'work',
             priority ENUM('low','medium','high','urgent') NOT NULL DEFAULT 'medium',
             start_date DATE,
@@ -92,7 +92,7 @@ async function initSchema() {
             feature_id VARCHAR(36),
             name VARCHAR(255) NOT NULL,
             description TEXT,
-            status ENUM('backlog','in_progress','completed','cancelled') NOT NULL DEFAULT 'backlog',
+            status ENUM('backlog','prioritized','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog',
             priority ENUM('low', 'medium', 'high', 'urgent') NOT NULL DEFAULT 'medium',
             type VARCHAR(50) DEFAULT 'feature',
             due_date DATE,
@@ -108,7 +108,7 @@ async function initSchema() {
             task_id VARCHAR(36) NOT NULL,
             name VARCHAR(255) NOT NULL,
             description TEXT,
-            status ENUM('backlog','in_progress','completed','cancelled') NOT NULL DEFAULT 'backlog',
+            status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog',
             due_date DATE,
             position INT DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -220,7 +220,7 @@ async function initSchema() {
             topic_id VARCHAR(36) NOT NULL,
             name VARCHAR(255) NOT NULL,
             description TEXT,
-            status ENUM('not_started','in_progress','on_hold','completed') NOT NULL DEFAULT 'not_started',
+            status ENUM('not_started','prioritized','in_progress','on_hold','completed') NOT NULL DEFAULT 'not_started',
             start_date DATE,
             end_date DATE,
             position INT DEFAULT 0,
@@ -285,6 +285,16 @@ async function initSchema() {
         )
     `);
   await conn.execute(`
+        CREATE TABLE IF NOT EXISTS learning_subtopic_topics (
+            subtopic_id VARCHAR(36) NOT NULL,
+            topic_id VARCHAR(36) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (subtopic_id, topic_id),
+            FOREIGN KEY (subtopic_id) REFERENCES learning_subtopics(id) ON DELETE CASCADE,
+            FOREIGN KEY (topic_id) REFERENCES learning_topics(id) ON DELETE CASCADE
+        )
+    `);
+  await conn.execute(`
         CREATE TABLE IF NOT EXISTS journal_entries (
             id VARCHAR(36) PRIMARY KEY,
             date DATE NOT NULL,
@@ -316,6 +326,28 @@ async function initSchema() {
             UNIQUE KEY unique_name (name)
         )
     `);
+  for (const column of ["start_date", "end_date"]) {
+    try {
+      await conn.execute(`ALTER TABLE tasks ADD COLUMN ${column} DATE`);
+    } catch {
+    }
+  }
+  try {
+    await conn.execute("ALTER TABLE learning_subtopics MODIFY COLUMN status ENUM('not_started','prioritized','in_progress','on_hold','completed') NOT NULL DEFAULT 'not_started'");
+  } catch {
+  }
+  try {
+    await conn.execute("ALTER TABLE features MODIFY COLUMN status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog'");
+  } catch {
+  }
+  try {
+    await conn.execute("ALTER TABLE tasks MODIFY COLUMN status ENUM('backlog','prioritized','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog'");
+  } catch {
+  }
+  try {
+    await conn.execute("ALTER TABLE subtasks MODIFY COLUMN status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog'");
+  } catch {
+  }
 }
 function registerFeatureHandlers() {
   electron.ipcMain.handle("features:list", async (_, category) => {
@@ -378,6 +410,39 @@ function registerFeatureHandlers() {
     await conn.execute(`DELETE FROM features WHERE id IN (${placeholders})`, ids);
   });
 }
+const FINISHED = ["completed", "cancelled"];
+function today() {
+  const d = /* @__PURE__ */ new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function datesForNewItem(data) {
+  const start = data.start_date || null;
+  const end = data.end_date || null;
+  return {
+    start_date: data.status === "in_progress" ? start ?? today() : start,
+    end_date: FINISHED.includes(data.status) ? end ?? today() : end
+  };
+}
+async function datesForStatusChange(table, id, status) {
+  if (!status) return {};
+  const [rows] = await getConnection().execute(
+    `SELECT status, start_date, end_date FROM ${table} WHERE id = ?`,
+    [id]
+  );
+  const current = rows[0];
+  if (!current || current.status === status) return {};
+  if (status === "in_progress") {
+    return {
+      start_date: current.start_date ?? today(),
+      end_date: FINISHED.includes(current.status) ? null : current.end_date
+    };
+  }
+  if (FINISHED.includes(status)) {
+    return { end_date: current.end_date ?? today() };
+  }
+  return { start_date: null, end_date: null };
+}
 function registerTaskHandlers() {
   electron.ipcMain.handle("tasks:list", async (_, featureId) => {
     const conn = getConnection();
@@ -418,16 +483,19 @@ function registerTaskHandlers() {
       [data.feature_id || null, data.status || "backlog"]
     );
     const position = posRows[0].next_pos ?? 0;
+    const dates = datesForNewItem(data);
     await conn.execute(
-      `INSERT INTO tasks(id, feature_id, name, description, status, priority, type, due_date, position, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-      [id, data.feature_id || null, data.name, data.description || null, data.status || "backlog", data.priority || "medium", data.type || "feature", data.due_date || null, position, now, now]
+      `INSERT INTO tasks(id, feature_id, name, description, status, priority, type, due_date, start_date, end_date, position, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, data.feature_id || null, data.name, data.description || null, data.status || "backlog", data.priority || "medium", data.type || "feature", data.due_date || null, dates.start_date, dates.end_date, position, now, now]
     );
     const [rows] = await conn.execute("SELECT * FROM tasks WHERE id = ?", [id]);
     return rows[0];
   });
   electron.ipcMain.handle("tasks:update", async (_, id, data) => {
     const conn = getConnection();
-    const fields = ["name", "description", "status", "priority", "type", "due_date", "position", "feature_id"];
+    const dates = await datesForStatusChange("tasks", id, data.status);
+    data = { ...data, ...dates };
+    const fields = ["name", "description", "status", "priority", "type", "due_date", "start_date", "end_date", "position", "feature_id"];
     const updates = [];
     const values = [];
     for (const field of fields) {
@@ -442,13 +510,17 @@ function registerTaskHandlers() {
       `UPDATE tasks SET ${updates.join(", ")}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
       values
     );
+    return dates;
   });
   electron.ipcMain.handle("tasks:updateStatus", async (_, id, status) => {
     const conn = getConnection();
+    const dates = await datesForStatusChange("tasks", id, status);
+    const columns = Object.keys(dates).map((c) => `${c} = ?, `).join("");
     await conn.execute(
-      "UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-      [status, id]
+      `UPDATE tasks SET status = ?, ${columns}updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [status ?? null, ...Object.values(dates), id ?? null]
     );
+    return dates;
   });
   electron.ipcMain.handle("tasks:delete", async (_, id) => {
     const conn = getConnection();
@@ -460,7 +532,7 @@ function registerTaskHandlers() {
     const placeholders = ids.map(() => "?").join(",");
     await conn.execute(`DELETE FROM tasks WHERE id IN (${placeholders})`, ids);
   });
-  electron.ipcMain.handle("tasks.reorder", async (_, updates) => {
+  electron.ipcMain.handle("tasks:reorder", async (_, updates) => {
     const conn = getConnection();
     for (const { id, position } of updates) {
       await conn.execute("UPDATE tasks SET position = ?  WHERE id = ?", [position, id]);
@@ -787,7 +859,7 @@ function registerFlowchartHandlers() {
       "SELECT id FROM flowcharts WHERE date = ?",
       [date]
     );
-    const now = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace("T", "");
+    const now = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace("T", " ");
     if (existing.length > 0) {
       await conn.execute(
         "UPDATE flowcharts SET nodes = ?, edges = ?, updated_at = ? WHERE date = ?",
@@ -815,19 +887,19 @@ function registerNoteHandlers() {
     const conn = getConnection();
     const [existing] = await conn.execute(
       "SELECT id FROM notes WHERE entity_type = ? AND entity_id = ?",
-      [entityType, entityId]
+      [entityType ?? null, entityId ?? null]
     );
     if (existing.length > 0) {
       await conn.execute(
         "UPDATE notes SET content=?, updated_at = CURRENT_TIMESTAMP WHERE entity_type = ? AND entity_id = ?",
-        [content, entityType, entityId]
+        [content ?? null, entityType ?? null, entityId ?? null]
       );
     } else {
       const id = crypto.randomUUID();
       const now = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace("T", " ");
       await conn.execute(
         "INSERT INTO notes (id, entity_type, entity_id, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-        [id, entityType, entityId, content, now, now]
+        [id, entityType ?? null, entityId ?? null, content ?? null, now, now]
       );
     }
   });
@@ -895,7 +967,12 @@ function registerLearningTopicHandlers() {
                 COUNT(s.id) AS subtopic_count,
                 SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END) AS completed_subtopic_count
                 FROM learning_topics t
-                LEFT JOIN learning_subtopics s ON s.topic_id = t.id
+                LEFT JOIN (
+                    SELECT topic_id, id AS subtopic_id FROM learning_subtopics
+                    UNION
+                    SELECT topic_id, subtopic_id FROM learning_subtopic_topics
+                ) m ON m.topic_id = t.id
+                LEFT JOIN learning_subtopics s ON s.id = m.subtopic_id
                 WHERE t.field_id = ?
                 GROUP BY t.id
                 ORDER BY t.position ASC, t.created_at ASC
@@ -941,17 +1018,56 @@ function registerLearningTopicHandlers() {
   });
   electron.ipcMain.handle("learning:topics:delete", async (_, id) => {
     const conn = getConnection();
+    await conn.execute(`
+            UPDATE learning_subtopics s
+            JOIN (
+                SELECT subtopic_id, MIN(topic_id) AS topic_id
+                FROM learning_subtopic_topics
+                GROUP BY subtopic_id
+            ) other ON other.subtopic_id = s.id
+            SET s.topic_id = other.topic_id
+            WHERE s.topic_id = ?
+        `, [id]);
+    await conn.execute(`
+            DELETE x FROM learning_subtopic_topics x
+            JOIN learning_subtopics s ON s.id = x.subtopic_id AND s.topic_id = x.topic_id
+        `);
     await conn.execute("DELETE FROM learning_topics WHERE id = ?", [id]);
   });
+}
+async function withExtraTopics(rows) {
+  if (!rows.length) return rows;
+  const [links] = await getConnection().execute(
+    `SELECT subtopic_id, topic_id FROM learning_subtopic_topics
+         WHERE subtopic_id IN (${rows.map(() => "?").join(",")})
+         ORDER BY created_at ASC`,
+    rows.map((r) => r.id)
+  );
+  return rows.map((r) => ({
+    ...r,
+    extra_topic_ids: links.filter((l) => l.subtopic_id === r.id).map((l) => l.topic_id)
+  }));
+}
+async function saveExtraTopics(subtopicId, topicIds) {
+  const conn = getConnection();
+  await conn.execute("DELETE FROM learning_subtopic_topics WHERE subtopic_id = ?", [subtopicId]);
+  for (const topicId of topicIds) {
+    await conn.execute(
+      "INSERT IGNORE INTO learning_subtopic_topics (subtopic_id, topic_id) VALUES (?, ?)",
+      [subtopicId, topicId]
+    );
+  }
 }
 function registerLearningSubtopicHandlers() {
   electron.ipcMain.handle("learning:subtopics:list", async (_, topicId) => {
     const conn = getConnection();
     const [rows] = await conn.execute(
-      "SELECT * FROM learning_subtopics WHERE topic_id = ? ORDER BY position ASC, created_at ASC",
-      [topicId]
+      `SELECT * FROM learning_subtopics
+             WHERE topic_id = ? OR id IN (SELECT subtopic_id FROM learning_subtopic_topics WHERE topic_id = ?)
+             ORDER BY position ASC, created_at ASC`,
+      [topicId, topicId]
     );
-    return rows;
+    return withExtraTopics(rows);
   });
   electron.ipcMain.handle("learning:subtopics:listByField", async (_, fieldId) => {
     const conn = getConnection();
@@ -962,7 +1078,7 @@ function registerLearningSubtopicHandlers() {
                 WHERE t.field_id = ?
                 ORDER BY t.position ASC, s.position ASC
             `, [fieldId]);
-    return rows;
+    return withExtraTopics(rows);
   });
   electron.ipcMain.handle("learning:subtopics:inProgress", async () => {
     const conn = getConnection();
@@ -971,10 +1087,10 @@ function registerLearningSubtopicHandlers() {
                 FROM learning_subtopics s
                 JOIN learning_topics t ON t.id = s.topic_id
                 JOIN learning_fields f ON f.id = t.field_id
-                WHERE s.status = 'in_progress'
-                ORDER BY s.updated_at DESC
+                WHERE s.status IN ('in_progress', 'prioritized')
+                ORDER BY s.status = 'prioritized', s.updated_at DESC
             `);
-    return rows;
+    return withExtraTopics(rows);
   });
   electron.ipcMain.handle("learning:subtopics:create", async (_, data) => {
     const conn = getConnection();
@@ -985,16 +1101,24 @@ function registerLearningSubtopicHandlers() {
       [data.topic_id]
     );
     const position = posRows[0].next_pos ?? 0;
+    const dates = datesForNewItem(data);
     await conn.execute(
       `INSERT INTO learning_subtopics (id, topic_id, name, description, status, start_date, end_date, position, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [id, data.topic_id, data.name, data.description || null, data.status || "not_started", data.start_date || null, data.end_date || null, position, now, now]
+      [id, data.topic_id, data.name, data.description || null, data.status || "not_started", dates.start_date, dates.end_date, position, now, now]
     );
-    const [rows] = await conn.execute("SELECT * FROM learning_subtopics WHERE id = ?", [id]);
-    return rows[0];
+    const [rows] = await conn.execute(`
+                SELECT s.*, t.name AS topic_name, t.field_id
+                FROM learning_subtopics s
+                JOIN learning_topics t ON t.id = s.topic_id
+                WHERE s.id = ?
+            `, [id]);
+    return (await withExtraTopics(rows))[0];
   });
   electron.ipcMain.handle("learning:subtopics:update", async (_, id, data) => {
     const conn = getConnection();
-    const fields = ["name", "description", "status", "start_date", "end_date", "position"];
+    const dates = await datesForStatusChange("learning_subtopics", id, data.status);
+    data = { ...data, ...dates };
+    const fields = ["topic_id", "name", "description", "status", "start_date", "end_date", "position"];
     const updates = [];
     const values = [];
     for (const f of fields) {
@@ -1003,9 +1127,14 @@ function registerLearningSubtopicHandlers() {
         values.push(data[f] ?? null);
       }
     }
-    if (!updates.length) return;
-    values.push(id);
-    await conn.execute(`UPDATE learning_subtopics SET ${updates.join(", ")}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, values);
+    if (updates.length) {
+      values.push(id);
+      await conn.execute(`UPDATE learning_subtopics SET ${updates.join(", ")}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, values);
+    }
+    if (Array.isArray(data.extra_topic_ids)) {
+      await saveExtraTopics(id, data.extra_topic_ids);
+    }
+    return dates;
   });
   electron.ipcMain.handle("learning:subtopics:delete", async (_, id) => {
     const conn = getConnection();
@@ -1151,7 +1280,7 @@ function registerLearningFlowchartHandlers() {
       "SELECT id FROM learning_flowcharts WHERE topic_id = ?",
       [topicId]
     );
-    const now = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace("T", "");
+    const now = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace("T", " ");
     if (existing.length > 0) {
       await conn.execute(
         "UPDATE learning_flowcharts SET nodes = ?, edges = ?, updated_at = ? WHERE topic_id = ?",

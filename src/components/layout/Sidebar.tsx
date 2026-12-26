@@ -8,41 +8,14 @@ import {
 } from "lucide-react"
 
 import { useStore } from "../../store"
-import { format } from "date-fns"
 
 export function Sidebar() {
   const {
     view,
     navigate,
     features,
-    tasks,
     recentFields,
   } = useStore()
-
-  const todayStr = new Date().toISOString().split('T')[0]
-
-  const todayTasks = tasks.filter(
-    t =>
-      t.due_date?.startsWith(todayStr) &&
-      t.status !== "completed" &&
-      t.status !== "cancelled"
-  )
-
-  const overdueTasks = tasks.filter(t => {
-    if (
-      !t.due_date ||
-      t.status === "completed" ||
-      t.status === "cancelled"
-    ) {
-      return false
-    }
-
-    return t.due_date < todayStr
-  })
-
-  const inProgressTasks = tasks.filter(
-    t => t.status === "in_progress"
-  ).length
 
   return (
     <aside className="w-52 h-full bg-sidebar border-r border-border-light flex flex-col select-none">
@@ -73,18 +46,6 @@ export function Sidebar() {
           icon={<Sun className="w-3.5 h-3.5" />}
           label="Today"
           active={view === "today"}
-          badge={
-            todayTasks.length > 0
-              ? String(todayTasks.length)
-              : overdueTasks.length > 0
-                ? `${overdueTasks.length} overdue`
-                : undefined
-          }
-          badgeClass={
-            overdueTasks.length > 0 && todayTasks.length === 0
-              ? "bg-cancelled-bg text-cancelled-fg"
-              : "bg-inprogress-bg text-inprogress-fg"
-          }
           onClick={() => navigate("today")}
         />
 
@@ -93,12 +54,6 @@ export function Sidebar() {
           icon={<CheckSquare className="w-3.5 h-3.5" />}
           label="All Tasks"
           active={view === "all-tasks"}
-          badge={
-            inProgressTasks > 0
-              ? String(inProgressTasks)
-              : undefined
-          }
-          badgeClass="bg-inprogress-bg text-inprogress-fg"
           onClick={() => navigate("all-tasks")}
         />
 
@@ -107,11 +62,6 @@ export function Sidebar() {
           icon={<FolderOpen className="w-3.5 h-3.5" />}
           label="All Projects"
           active={view === "projects"}
-          badge={
-            features.length > 0
-              ? String(features.length)
-              : undefined
-          }
           onClick={() => navigate("projects")}
         />
 
@@ -195,15 +145,11 @@ function SidebarItem({
   icon,
   label,
   active,
-  badge,
-  badgeClass,
   onClick,
 }: {
   icon: React.ReactNode
   label: string
   active: boolean
-  badge?: string
-  badgeClass?: string
   onClick: () => void
 }) {
   return (
@@ -228,18 +174,6 @@ function SidebarItem({
       <span className="flex-1 text-left truncate">
         {label}
       </span>
-
-      {badge && (
-        <span
-          className={`text-xs px-1.5 py-px rounded-full ${
-            active
-              ? "bg-accent text-white"
-              : badgeClass || "bg-border-base text-text-muted"
-          }`}
-        >
-          {badge}
-        </span>
-      )}
     </button>
   )
 }

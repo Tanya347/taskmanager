@@ -1,7 +1,9 @@
-export type Status = 'backlog' | 'in_progress' | 'completed' | 'on_hold' | 'cancelled'
+export type Status = 'backlog' | 'prioritized' | 'in_progress' | 'completed' | 'on_hold' | 'cancelled'
 export type Priority = 'low' | 'medium' | 'high' | 'urgent'
 export type Category = 'learning' | 'side_project' | 'other' | 'chore'
 export type EntityType = 'feature' | 'task' | 'subtask'
+// Date changes the backend made alongside a status change
+export type StatusDates = { start_date?: string; end_date?: string }
 export type FieldType = 'text' | 'date' | 'number' | 'single_select' | 'multi_select'
 export type ViewMode = 'gallery' | 'list' | 'kanban' | 'timeline'
 export type TaskViewMode = 'kanban' | 'list' | 'calendar'
@@ -32,6 +34,8 @@ export interface Task {
     priority: Priority
     type: string
     due_date?: string
+    start_date?: string
+    end_date?: string
     position: number
     created_at: string
     updated_at: string
@@ -111,6 +115,7 @@ export interface DBConfig {
 // All statuses (tasks)
 export const STATUSES: {value: Status, label: string}[] = [
     { value: 'backlog', label: 'Backlog' },
+    { value: 'prioritized', label: 'Prioritized' },
     { value: 'in_progress', label: 'In Progress' },
     { value: 'completed', label: 'Completed' },
     { value: 'on_hold', label: 'On Hold' },
@@ -144,10 +149,11 @@ export const TASK_TYPES = ['feature', 'bug', 'chore', 'research', 'design', 'doc
 
 // Learning
 
-export type LearningStatus = 'not_started' | 'in_progress' | 'on_hold' | 'completed'
+export type LearningStatus = 'not_started' | 'prioritized' | 'in_progress' | 'on_hold' | 'completed'
 
 export const LEARNING_STATUSES: {value: LearningStatus, label: string}[] = [
     { value: 'not_started', label: 'Not Started' },
+    { value: 'prioritized', label: 'Prioritized' },
     { value: 'in_progress', label: 'In Progress' },
     { value: 'on_hold', label: 'On Hold' },
     { value: 'completed', label: 'Completed' }
@@ -182,6 +188,7 @@ export interface LearningTopic {
 export interface LearningSubtopic {
     id: string
     topic_id: string
+    extra_topic_ids?: string[] // other topics it also belongs to
     name: string
     description?: string
     status: LearningStatus

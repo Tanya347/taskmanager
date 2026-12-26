@@ -6,6 +6,7 @@ import { KanbanCard } from './KanbanCard'
 
 const columnConfig: Record<Status, {label: string; className: string, headerClass: string}> = {
     backlog: {label: 'Backlog', className: 'bg-backlog-bg/40', headerClass: 'bg-backlog-bg text-backlog-fg border-backlog-border'},
+    prioritized: {label: 'Prioritized', className: 'bg-accent-light/40', headerClass: 'bg-accent-light text-accent border-accent/30'},
     in_progress: {label: 'In Progress', className: 'bg-inprogress-bg/40', headerClass: 'bg-inprogress-bg text-inprogress-fg border-inprogress-border'},
     on_hold: {label: 'On Hold', className: 'bg-onhold-bg/40', headerClass: 'bg-testing-bg text-testing-fg border-testing-border'},
     completed: {label: 'Completed', className: 'bg-completed-bg/40', headerClass: 'bg-completed-bg text-completed-fg border-completed-border'},
@@ -24,9 +25,9 @@ export function KanbanColumn({status, tasks, onAddTask, getProjectName}: Props) 
     const config = columnConfig[status]
 
     return (
-        <div className={`flex flex-col rounded-2xl ${config.className} min-w-[240px] max-w-[280px] w-64 flex-shrink-0 transition-all ${isOver ? 'ring-2 ring-accent' : ''}`}>
+        <div ref={setNodeRef} className={`flex flex-col rounded-2xl ${config.className} min-w-[240px] max-w-[280px] w-64 flex-shrink-0 transition-all ${isOver ? 'ring-2 ring-accent' : ''}`}>
             {/* Column Header */}
-            <div className={`flex items-center justify-between px-3 py-2.5 border-b ${config.headerClass}`}>
+            <div className={`flex items-center justify-between px-3 py-2.5 rounded-t-2xl border-b ${config.headerClass}`}>
                 <div className="flex items-center gap-2">
                     <span className={`font-medium text-sm ${config.className.split(' ')[0]}`}>{config.label}</span>
                     <span className={`text-xs px-1.5 py-px rounded-full bg-white/60 ${config.headerClass.split(' ')[0]}`}>{tasks.length}</span>
@@ -41,8 +42,7 @@ export function KanbanColumn({status, tasks, onAddTask, getProjectName}: Props) 
 
             {/* Task Cards */}
             <div
-                ref={setNodeRef} 
-                className="flex-1 p-2 space-y min-h-[120px] overflow-y-auto"
+                className="flex-1 p-2 space-y-2 min-h-[120px] overflow-y-auto"
             >
                 <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
                     {tasks.map(task => (
@@ -55,7 +55,7 @@ export function KanbanColumn({status, tasks, onAddTask, getProjectName}: Props) 
                 </SortableContext>
                 {tasks.length === 0 && (
                     <div 
-                        className="flex items-center justify-content h-16 text-xs text-text-muted rounded-xl border-2 border-dashed border-white/40 cursor-pointer hover:border-accent/30 transition-colors"
+                        className="flex items-center justify-center h-16 text-xs text-text-muted rounded-xl border-2 border-dashed border-white/40 cursor-pointer hover:border-accent/30 transition-colors"
                         onClick={() => onAddTask(status)}
                     >
                         Drop here or <span className="text-accent ml-1">add task</span>

@@ -29,7 +29,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import { RichToolbarButtons } from '../common/RichToolbarButtons'
 import { format, parseISO } from 'date-fns'
 
-import type { LearningSubtopic } from '../../types'
+import type { LearningSubtopic, LearningTopic } from '../../types'
 import { LEARNING_STATUSES } from '../../types'
 import { useStore } from '../../store'
 
@@ -54,6 +54,9 @@ export function SubtopicDrawer({
 
   const [editingName, setEditingName] = useState(false)
   const [nameInput, setNameInput] = useState(subtopic.name)
+
+  // Topics it can be assigned to (all topics in the same field)
+  const [topics, setTopics] = useState<LearningTopic[]>([])
 
   // Checklist state
   const [checklist, setChecklist] = useState<ChecklistItem[]>([])
@@ -124,6 +127,13 @@ export function SubtopicDrawer({
   }, [subtopic.id])
 
   useEffect(() => {
+    if (!subtopic.field_id) return
+    window.api.learning.topics
+      .list(subtopic.field_id)
+      .then(setTopics)
+  }, [subtopic.field_id])
+
+  useEffect(() => {
     if (!editor) return
 
     window.api.learning.notes
@@ -173,17 +183,26 @@ export function SubtopicDrawer({
   const update = async (
     data: Partial<LearningSubtopic>
   ) => {
-    await window.api.learning.subtopics.update(
+    const dates = await window.api.learning.subtopics.update(
       subtopic.id,
       data
     )
 
-    onChange(data)
+    onChange({ ...data, ...dates })
 
     if (data.status) {
       loadStudyingSubtopics()
     }
   }
+
+  const extraTopicIds = subtopic.extra_topic_ids ?? []
+
+  const changeParent = (topicId: string) =>
+    update({
+      topic_id: topicId,
+      topic_name: topics.find(t => t.id === topicId)?.name,
+      extra_topic_ids: extraTopicIds.filter(id => id !== topicId),
+    })
 
   const saveName = () => {
     if (
@@ -500,6 +519,88 @@ return (
               />
             </div>
 
+          </div>
+        </div>
+
+        {/* Topics */}
+
+        <div className="px-4 py-3 border-b border-border-light space-y-2">
+
+          <div>
+            <p className="text-xs text-text-muted mb-1">
+              Parent Topic
+            </p>
+
+            <select
+              className="text-xs border border-border-base rounded-lg px-2 py-1 bg-surface outline-none focus:ring-1 focus:ring-accent w-full"
+              value={subtopic.topic_id}
+              onChange={e => changeParent(e.target.value)}
+            >
+              {topics.map(t => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <p className="text-xs text-text-muted mb-1">
+              Also in
+            </p>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {topics
+                .filter(t => extraTopicIds.includes(t.id))
+                .map(t => (
+                  <span
+                    key={t.id}
+                    className="tag bg-accent-light text-accent"
+                  >
+                    {t.name}
+                    <button
+                      title={`Remove from ${t.name}`}
+                      onClick={() =>
+                        update({
+                          extra_topic_ids: extraTopicIds.filter(
+                            id => id !== t.id
+                          ),
+                        })
+                      }
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+
+              <select
+                className="text-xs border border-border-base rounded-lg px-2 py-1 bg-surface text-text-muted outline-none focus:ring-1 focus:ring-accent"
+                value=""
+                onChange={e =>
+                  update({
+                    extra_topic_ids: [
+                      ...extraTopicIds,
+                      e.target.value,
+                    ],
+                  })
+                }
+              >
+                <option value="" disabled>
+                  Add to topic…
+                </option>
+                {topics
+                  .filter(
+                    t =>
+                      t.id !== subtopic.topic_id &&
+                      !extraTopicIds.includes(t.id)
+                  )
+                  .map(t => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
           </div>
         </div>
 
