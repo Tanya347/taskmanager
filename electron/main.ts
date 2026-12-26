@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import path from 'path'
-import { connect, loadConfig, saveConfig, isConnected, DBConfig} from './db/connection'
+import { connect, testConnection, loadConfig, saveConfig, isConnected, DBConfig} from './db/connection'
 import { initSchema } from './db/schema'
 import { registerFeatureHandlers } from './db/handlers/features'
 import { registerTaskHandlers } from './db/handlers/tasks'
@@ -82,17 +82,7 @@ function registerHandlers() {
     
     ipcMain.handle('config:test', async(_, config: DBConfig) => {
         try {
-            const mysql = await import('mysql2/promise')
-            const conn = await mysql.createConnection({
-                host: config.host,
-                port: config.port,
-                user: config.user,
-                password: config.password,
-                database: config.database,
-                connectTimeout: 5000,
-                dateStrings: true
-            })
-            await conn.end()
+            await testConnection(config)
             return { success: true}
         } catch(err) {
             return { success:false, error: (err as Error).message}

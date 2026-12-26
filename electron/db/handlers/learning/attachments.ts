@@ -1,6 +1,5 @@
 import { ipcMain, dialog, shell, app } from "electron";
-import { getConnection } from "../../connection";
-import { RowDataPacket } from "mysql2";
+import { getConnection, RowDataPacket } from "../../connection";
 import { randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";

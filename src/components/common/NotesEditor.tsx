@@ -20,6 +20,14 @@ interface Props {
 export function NotesEditor({entityType, entityId} : Props) {
 
     const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const pendingSave = useRef<(() => void) | null>(null)
+
+    const flushSave = () => {
+        if(saveTimer.current) clearTimeout(saveTimer.current)
+        saveTimer.current = null
+        pendingSave.current?.()
+        pendingSave.current = null
+    }
 
     const editor = useEditor({
         extensions: [
@@ -35,27 +43,36 @@ export function NotesEditor({entityType, entityId} : Props) {
         editorProps: {attributes: {class: 'tiptap'}},
         onUpdate: ({ editor }) => {
             if(saveTimer.current) clearTimeout(saveTimer.current)
-            saveTimer.current = setTimeout(() => {
-                const json = JSON.stringify(editor.getJSON)
-                window.api.notes.save(entityType, entityId, json)
-            }, 800)
+            // Capture the content now, so a late save can't pick up another item's note
+            const json = JSON.stringify(editor.getJSON())
+            pendingSave.current = () => { window.api.notes.save(entityType, entityId, json) }
+            saveTimer.current = setTimeout(flushSave, 800)
         }
     })
 
     // Load notes when entity changes
     useEffect(() => {
         if(!editor) return
+        let stale = false
+        // Loading a note is not an edit, so don't trigger onUpdate
+        const load = (content: any) => editor.commands.setContent(content, { emitUpdate: false })
         window.api.notes.get(entityType, entityId).then((note: any) => {
+            if(stale) return
             if(note?.content) {
                 try {
-                    editor.commands.setContent(JSON.parse(note.content))
+                    load(JSON.parse(note.content))
                 } catch {
-                    editor.commands.setContent(note.content)
+                    load(note.content)
                 }
             } else {
-                editor.commands.setContent('')
+                load('')
             }
         })
+        // Save unsaved edits right away when switching item or closing the panel
+        return () => {
+            stale = true
+            flushSave()
+        }
     }, [entityType, entityId, editor])
 
     if(!editor) return null

@@ -24,6 +24,10 @@ const colConfig: Record<LearningStatus, { bg: string; border: string }> = {
     bg: 'bg-backlog-bg/40',
     border: 'border-backlog-border',
   },
+  prioritized: {
+    bg: 'bg-accent-light/40',
+    border: 'border-accent/30',
+  },
   in_progress: {
     bg: 'bg-inprogress-bg/40',
     border: 'border-inprogress-border',

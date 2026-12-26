@@ -6,7 +6,9 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
-  closestCorners,
+  pointerWithin,
+  rectIntersection,
+  CollisionDetection,
 } from '@dnd-kit/core'
 
 import { arrayMove } from '@dnd-kit/sortable'
@@ -20,10 +22,24 @@ import { TaskModal } from './TaskModal'
 
 const STATUSES: Status[] = [
   'backlog',
+  'prioritized',
   'in_progress',
+  'on_hold',
   'completed',
   'cancelled',
 ]
+
+// Drop on whatever is under the pointer, preferring a card over the column behind it.
+// (closestCorners compares corner distances, so tall columns lose to cards in neighbouring ones.)
+const collisionDetection: CollisionDetection = (args) => {
+  const hits = pointerWithin(args)
+  if (!hits.length) return rectIntersection(args)
+
+  const cards = hits.filter(
+    (h) => !STATUSES.includes(h.id as Status)
+  )
+  return cards.length ? cards : hits
+}
 
 interface Props {
   featureId?: string
@@ -37,7 +53,7 @@ export function KanbanBoard({
   const {
     tasks,
     moveTask,
-    updateTask,
+    patchTaskLocal,
   } = useStore()
 
   const [activeTask, setActiveTask] = useState<Task | null>(null)
@@ -158,7 +174,7 @@ export function KanbanBoard({
         )
 
         for (const u of updates) {
-          updateTask(u.id, {
+          patchTaskLocal(u.id, {
             position: u.position,
           })
         }
@@ -170,7 +186,9 @@ export function KanbanBoard({
     <>
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCorners}
+        collisionDetection={collisionDetection}
+        // Only auto-scroll near the very edge, so columns don't slide away while being aimed at
+        autoScroll={{ threshold: { x: 0.05, y: 0.2 } }}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >

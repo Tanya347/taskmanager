@@ -26,6 +26,7 @@ interface Props {
 // Status → bar colours
 const barColors: Record<string, string> = {
   not_started: 'bg-backlog-bg text-backlog-fg',
+  prioritized: 'bg-accent-light text-accent',
   in_progress: 'bg-inprogress-bg text-inprogress-fg',
   on_hold: 'bg-testing-bg text-testing-fg',
   completed: 'bg-completed-bg text-completed-fg'

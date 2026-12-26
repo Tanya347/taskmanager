@@ -21,7 +21,7 @@ electron.contextBridge.exposeInMainWorld("api", {
     update: (id, data) => electron.ipcRenderer.invoke("tasks:update", id, data),
     delete: (id) => electron.ipcRenderer.invoke("tasks:delete", id),
     deleteMany: (ids) => electron.ipcRenderer.invoke("tasks:deleteMany", ids),
-    updateStatus: (id, status) => electron.ipcRenderer.invoke("tasks:updateStatus", id),
+    updateStatus: (id, status) => electron.ipcRenderer.invoke("tasks:updateStatus", id, status),
     reorder: (updates) => electron.ipcRenderer.invoke("tasks:reorder", updates)
   },
   subtasks: {

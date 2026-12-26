@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import {
   ArrowLeft,
   Layers,
@@ -39,9 +39,6 @@ export function LearningFieldPage() {
 
   const [field, setField] = useState<LearningField | null>(null)
   const [topics, setTopics] = useState<LearningTopic[]>([])
-  const [subtopicsMap, setSubtopicsMap] = useState<
-    Record<string, LearningSubtopic[]>
-  >({})
   const [allSubtopics, setAllSubtopics] = useState<LearningSubtopic[]>([])
   const [view, setView] = useState<FieldView>('topics')
   const [drawerSub, setDrawerSub] = useState<LearningSubtopic | null>(null)
@@ -52,6 +49,21 @@ export function LearningFieldPage() {
 
   const [addTopicMode, setAddTopicMode] = useState(false)
   const [newTopicName, setNewTopicName] = useState('')
+
+  // A subtopic is listed under its parent topic and any extra topics
+  const subtopicsMap = useMemo(() => {
+    const map: Record<string, LearningSubtopic[]> = {}
+
+    for (const t of topics) {
+      map[t.id] = allSubtopics.filter(
+        s =>
+          s.topic_id === t.id ||
+          s.extra_topic_ids?.includes(t.id)
+      )
+    }
+
+    return map
+  }, [topics, allSubtopics])
 
   const load = async () => {
     if (!selectedFieldId) return
@@ -76,15 +88,6 @@ export function LearningFieldPage() {
 
       setTopics(topicData)
       setAllSubtopics(allSubs)
-
-      // Build subtopics map by topic
-      const map: Record<string, LearningSubtopic[]> = {}
-
-      for (const t of topicData) {
-        map[t.id] = allSubs.filter(s => s.topic_id === t.id)
-      }
-
-      setSubtopicsMap(map)
     } finally {
       setLoading(false)
     }
@@ -103,10 +106,6 @@ export function LearningFieldPage() {
     })
 
     setTopics(prev => [...prev, topic])
-    setSubtopicsMap(prev => ({
-      ...prev,
-      [topic.id]: [],
-    }))
 
     setNewTopicName('')
     setAddTopicMode(false)
@@ -134,15 +133,12 @@ export function LearningFieldPage() {
       prev.filter(t => t.id !== id)
     )
 
-    setSubtopicsMap(prev => {
-      const m = { ...prev }
-      delete m[id]
-      return m
-    })
-
-    setAllSubtopics(prev =>
-      prev.filter(s => s.topic_id !== id)
-    )
+    // Subtopics shared with another topic survive under a new parent, so re-read them
+    if (selectedFieldId) {
+      setAllSubtopics(
+        await window.api.learning.subtopics.listByField(selectedFieldId)
+      )
+    }
   }
 
   const addSubtopic = async (
@@ -154,38 +150,21 @@ export function LearningFieldPage() {
       name,
     })
 
-    setSubtopicsMap(prev => ({
-      ...prev,
-      [topicId]: [...(prev[topicId] ?? []), sub],
-    }))
-
     setAllSubtopics(prev => [...prev, sub])
   }
 
-  const updateSubtopic = async (
+  // Local state only; the drawer saves its own changes
+  const applySubtopic = (
     id: string,
     data: Partial<LearningSubtopic>
   ) => {
-    await window.api.learning.subtopics.update(id, data)
-
-    const update = (arr: LearningSubtopic[]) =>
-      arr.map(s =>
+    setAllSubtopics(prev =>
+      prev.map(s =>
         s.id === id
           ? { ...s, ...data }
           : s
       )
-
-    setAllSubtopics(update)
-
-    setSubtopicsMap(prev => {
-      const m = { ...prev }
-
-      for (const k of Object.keys(m)) {
-        m[k] = update(m[k])
-      }
-
-      return m
-    })
+    )
 
     if (drawerSub?.id === id) {
       setDrawerSub(s =>
@@ -200,18 +179,35 @@ export function LearningFieldPage() {
     }
   }
 
+  const updateSubtopic = async (
+    id: string,
+    data: Partial<LearningSubtopic>
+  ) => {
+    const dates = await window.api.learning.subtopics.update(id, data)
+    applySubtopic(id, { ...data, ...dates })
+  }
+
   const deleteSubtopic = async (
     id: string,
     topicId: string
   ) => {
-    await window.api.learning.subtopics.delete(id)
+    // In several topics: only remove it from this one
+    const sub = allSubtopics.find(s => s.id === id)
+    const [parentId, ...extras] = [
+      sub?.topic_id,
+      ...(sub?.extra_topic_ids ?? []),
+    ].filter((t): t is string => !!t && t !== topicId)
 
-    setSubtopicsMap(prev => ({
-      ...prev,
-      [topicId]: (prev[topicId] ?? []).filter(
-        s => s.id !== id
-      ),
-    }))
+    if (parentId) {
+      await updateSubtopic(id, {
+        topic_id: parentId,
+        topic_name: topics.find(t => t.id === parentId)?.name,
+        extra_topic_ids: extras,
+      })
+      return
+    }
+
+    await window.api.learning.subtopics.delete(id)
 
     setAllSubtopics(prev =>
       prev.filter(s => s.id !== id)
@@ -428,7 +424,7 @@ export function LearningFieldPage() {
             <SubtopicDrawer
                 subtopic={drawerSub}
                 onClose={() => setDrawerSub(null)}
-                onChange={data => updateSubtopic(drawerSub.id, data)}
+                onChange={data => applySubtopic(drawerSub.id, data)}
             />
             )}
 
