@@ -1,6 +1,5 @@
 import { ipcMain } from "electron";
-import { getConnection } from "../../connection";
-import { RowDataPacket } from "mysql2";
+import { getConnection, RowDataPacket } from "../../connection";
 import { randomUUID } from "crypto";
 import { datesForNewItem, datesForStatusChange } from "../../status-dates";
 
@@ -24,7 +23,7 @@ async function saveExtraTopics(subtopicId: string, topicIds: string[]): Promise<
     await conn.execute('DELETE FROM learning_subtopic_topics WHERE subtopic_id = ?', [subtopicId])
     for(const topicId of topicIds) {
         await conn.execute(
-            'INSERT IGNORE INTO learning_subtopic_topics (subtopic_id, topic_id) VALUES (?, ?)',
+            'INSERT INTO learning_subtopic_topics (subtopic_id, topic_id) VALUES (?, ?) ON CONFLICT DO NOTHING',
             [subtopicId, topicId]
         )
     }

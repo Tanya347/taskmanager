@@ -54,9 +54,15 @@ export function TodayPage() {
 
   const [newTaskOpen, setNewTaskOpen] = useState(false)
 
+  // Also refresh when the window regains focus, to pick up changes made on the phone
   useEffect(() => {
-    loadTasks()
-    loadStudyingSubtopics()
+    const load = () => {
+      loadTasks()
+      loadStudyingSubtopics()
+    }
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
   }, [])
 
   const todayStr = format(new Date(), 'yyyy-MM-dd')

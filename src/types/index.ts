@@ -105,11 +105,8 @@ export interface PropertyValue {
 }
 
 export interface DBConfig {
-    host: string
-    port: number
-    user: string
-    password: string
-    database: string
+    url: string
+    ca?: string
 }
 
 // All statuses (tasks)

@@ -1,7 +1,6 @@
 import { ipcMain } from "electron";
-import { getConnection } from "../../connection";
+import { getConnection, RowDataPacket } from "../../connection";
 import { randomUUID } from "crypto";
-import { RowDataPacket } from "mysql2";
 
 export function registerLearningTopicHandlers() {
     ipcMain.handle('learning:topics:list', async(_, fieldId: string) => {
@@ -66,17 +65,19 @@ export function registerLearningTopicHandlers() {
         // Deleting a topic cascades to its subtopics, so first hand over any that also live in another topic
         await conn.execute(`
             UPDATE learning_subtopics s
-            JOIN (
+            SET topic_id = other.topic_id
+            FROM (
                 SELECT subtopic_id, MIN(topic_id) AS topic_id
                 FROM learning_subtopic_topics
+                WHERE topic_id <> ?
                 GROUP BY subtopic_id
-            ) other ON other.subtopic_id = s.id
-            SET s.topic_id = other.topic_id
-            WHERE s.topic_id = ?
-        `, [id])
+            ) other
+            WHERE other.subtopic_id = s.id AND s.topic_id = ?
+        `, [id, id])
         await conn.execute(`
-            DELETE x FROM learning_subtopic_topics x
-            JOIN learning_subtopics s ON s.id = x.subtopic_id AND s.topic_id = x.topic_id
+            DELETE FROM learning_subtopic_topics x
+            USING learning_subtopics s
+            WHERE s.id = x.subtopic_id AND s.topic_id = x.topic_id
         `)
         await conn.execute('DELETE FROM learning_topics WHERE id = ?', [id])
     })

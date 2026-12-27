@@ -1,5 +1,4 @@
-import { RowDataPacket } from "mysql2";
-import { getConnection } from "./connection";
+import { getConnection, RowDataPacket } from "./connection";
 
 type DatedTable = 'tasks' | 'learning_subtopics'
 
@@ -36,7 +35,7 @@ export function datesForNewItem(data: Record<string, unknown>): StatusDates {
  */
 export async function datesForStatusChange(table: DatedTable, id: string, status: unknown): Promise<StatusDates> {
     if(!status) return {}
-    const [rows] = await getConnection().execute<RowDataPacket[]>(
+    const [rows] = await getConnection().execute(
         `SELECT status, start_date, end_date FROM ${table} WHERE id = ?`,
         [id]
     )

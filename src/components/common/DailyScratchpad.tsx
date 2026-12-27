@@ -14,7 +14,6 @@ export function DailyScratchPad() {
     const [open, setOpen] = useState(true)
     const noteIdRef = useRef<string | null>(null)
     const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const isLoading = useRef(false)
 
     const editor = useEditor({
         extensions: [
@@ -28,9 +27,10 @@ export function DailyScratchPad() {
         ],
         editorProps: {attributes: {class: 'tiptap outline-none text-sm leading-relaxed min-h-[80px]'}},
         onUpdate: ({ editor }) => {
-            if (isLoading.current || !noteIdRef.current) return
+            if (!noteIdRef.current) return
             if (saveTimer.current) clearTimeout(saveTimer.current)
             saveTimer.current = setTimeout(() => {
+                saveTimer.current = null
                 if (noteIdRef.current) {
                     window.api.scratch.saveContent(noteIdRef.current, JSON.stringify(editor.getJSON()))
                 }
@@ -41,28 +41,29 @@ export function DailyScratchPad() {
     const editorRef = useRef(editor)
     useEffect(() => { editorRef.current = editor}, [editor])
 
+    // Load on open, and again when the window regains focus (the phone may have changed it)
     useEffect(() => {
         if(!editor) return
-        window.api.scratch.getScratchPad().then((note: { id: string; content?: string }) => {
+        const load = async () => {
+            if (saveTimer.current) return   // unsaved typing here wins
+            const note = await window.api.scratch.getScratchPad()
+            if (saveTimer.current || editor.isDestroyed) return
             noteIdRef.current = note.id
-            if (note.content) {
-                isLoading.current = true
-                try {
-                    editor.commands.setContent(JSON.parse(note.content))
-                } catch {
-                    editor.commands.setContent(note.content)
-                }
-                setTimeout(() => { isLoading.current = false }, 50)
-            }
-        })
+            let content: any = note.content ?? ''
+            try { content = JSON.parse(content) } catch {}
+            editor.commands.setContent(content, { emitUpdate: false })
+        }
+        load()
+        window.addEventListener('focus', load)
+        return () => window.removeEventListener('focus', load)
     }, [editor])
 
+    // Flush a pending edit when leaving the page
     useEffect(() => {
         return () => {
-            if(saveTimer.current) {
-                clearTimeout(saveTimer.current)
-                saveTimer.current = null
-            }
+            if(!saveTimer.current) return
+            clearTimeout(saveTimer.current)
+            saveTimer.current = null
             if(noteIdRef.current && editorRef.current) {
                 window.api.scratch.saveContent(
                     noteIdRef.current,

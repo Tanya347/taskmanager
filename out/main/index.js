@@ -1,33 +1,15 @@
 "use strict";
-var __create = Object.create;
-var __defProp = Object.defineProperty;
-var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-var __getOwnPropNames = Object.getOwnPropertyNames;
-var __getProtoOf = Object.getPrototypeOf;
-var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __copyProps = (to, from, except, desc) => {
-  if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
-  }
-  return to;
-};
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
-  // If the importer is in node compatibility mode or this is not an ESM
-  // file that has been converted to a CommonJS file using a Babel-
-  // compatible transform (i.e. "__esModule" has not been set), then set
-  // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
-  mod
-));
 const electron = require("electron");
 const path = require("path");
-const mysql = require("mysql2/promise");
+const pg = require("pg");
 const fs = require("fs");
 const crypto = require("crypto");
-let connection = null;
-const configPath = path.join(electron.app.getPath("userData"), "db-config.json");
+pg.types.setTypeParser(pg.types.builtins.DATE, (v) => v);
+pg.types.setTypeParser(pg.types.builtins.TIMESTAMP, (v) => v);
+pg.types.setTypeParser(pg.types.builtins.INT8, (v) => Number(v));
+pg.types.setTypeParser(pg.types.builtins.NUMERIC, (v) => Number(v));
+const configPath = path.join(electron.app.getPath("userData"), "supabase-config.json");
+let pool = null;
 function loadConfig() {
   try {
     if (fs.existsSync(configPath)) {
@@ -39,315 +21,69 @@ function loadConfig() {
 }
 function saveConfig(config) {
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
+  fs.writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 384 });
+}
+function clientConfig(config) {
+  const url = new URL(config.url);
+  const local = ["localhost", "127.0.0.1"].includes(url.hostname);
+  url.searchParams.delete("sslmode");
+  return {
+    connectionString: url.toString(),
+    ssl: local ? false : { rejectUnauthorized: true, ca: config.ca?.trim() || void 0 },
+    connectionTimeoutMillis: 1e4
+  };
+}
+async function testConnection(config) {
+  const client = new pg.Client(clientConfig(config));
+  await client.connect();
+  await client.end();
 }
 async function connect(config) {
-  if (connection) {
-    try {
-      await connection.end();
-    } catch {
-    }
-    connection = null;
+  const next = new pg.Pool({ ...clientConfig(config), max: 5, idleTimeoutMillis: 3e4 });
+  next.on("error", (err) => console.error("Database connection lost:", err.message));
+  try {
+    await next.query("SELECT 1");
+  } catch (err) {
+    await next.end();
+    throw err;
   }
-  connection = await mysql.createConnection({
-    host: config.host,
-    port: config.port,
-    user: config.user,
-    password: config.password,
-    database: config.database,
-    timezone: "+00:00",
-    dateStrings: true
-  });
+  await disconnect();
+  pool = next;
 }
 function getConnection() {
-  if (!connection) {
+  const current = pool;
+  if (!current) {
     throw new Error("Database connection not established");
   }
-  return connection;
+  return {
+    /** Runs one statement written with `?` placeholders. */
+    async execute(sql, params = []) {
+      let n = 0;
+      const result = await current.query(sql.replace(/\?/g, () => `$${++n}`), params);
+      return [result.rows, void 0];
+    },
+    /** Runs a multi-statement script with no parameters. */
+    async script(sql) {
+      await current.query(sql);
+    }
+  };
 }
 function isConnected() {
-  return connection !== null;
+  return pool !== null;
 }
-async function initSchema() {
-  const conn = getConnection();
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS features (
-            id VARCHAR(36) PRIMARY KEY,
-            name VARCHAR(255) NOT NULL,
-            description TEXT,
-            status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog',
-            category ENUM('work','side_project','learning','other') NOT NULL DEFAULT 'work',
-            priority ENUM('low','medium','high','urgent') NOT NULL DEFAULT 'medium',
-            start_date DATE,
-            due_date DATE,
-            color VARCHAR(7),
-            icon VARCHAR(10),
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS tasks (
-            id VARCHAR(36) PRIMARY KEY,
-            feature_id VARCHAR(36),
-            name VARCHAR(255) NOT NULL,
-            description TEXT,
-            status ENUM('backlog','prioritized','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog',
-            priority ENUM('low', 'medium', 'high', 'urgent') NOT NULL DEFAULT 'medium',
-            type VARCHAR(50) DEFAULT 'feature',
-            due_date DATE,
-            position INT DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            FOREIGN KEY (feature_id) REFERENCES features(id) ON DELETE CASCADE
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS subtasks (
-            id VARCHAR(36) PRIMARY KEY,
-            task_id VARCHAR(36) NOT NULL,
-            name VARCHAR(255) NOT NULL,
-            description TEXT,
-            status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog',
-            due_date DATE,
-            position INT DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS notes (
-            id VARCHAR(36) PRIMARY KEY,
-            entity_type ENUM('feature', 'task', 'subtask') NOT NULL,
-            entity_id VARCHAR(36) NOT NULL,
-            content LONGTEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY entity_note (entity_type, entity_id)
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS attachments (
-            id VARCHAR(36) PRIMARY KEY,
-            entity_type ENUM('feature', 'task', 'subtask') NOT NULL,
-            entity_id VARCHAR(36) NOT NULL,
-            file_name VARCHAR(255) NOT NULL,
-            file_path VARCHAR(1000) NOT NULL,
-            file_type VARCHAR(100),
-            file_size BIGINT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS links (
-            id VARCHAR(36) PRIMARY KEY,
-            entity_type ENUM('feature', 'task', 'subtask') NOT NULL,
-            entity_id VARCHAR(36) NOT NULL,
-            title VARCHAR(255),
-            url VARCHAR(1000) NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS property_definitions (
-            id VARCHAR(36) PRIMARY KEY,
-            entity_type ENUM('feature', 'task', 'subtask') NOT NULL,
-            name VARCHAR(100) NOT NULL,
-            field_type ENUM('text', 'date', 'number', 'single_select', 'multi_select') NOT NULL,
-            options text,
-            position INT DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS property_values (
-            id VARCHAR(36) PRIMARY KEY,
-            definition_id VARCHAR(36) NOT NULL,
-            entity_id VARCHAR(36) NOT NULL,
-            value TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY def_entity (definition_id, entity_id),
-            FOREIGN KEY(definition_id) REFERENCES property_definitions(id) ON DELETE CASCADE
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS flowcharts (
-            id VARCHAR(36) PRIMARY KEY,
-            date DATE NOT NULL,
-            nodes LONGTEXT,
-            edges LONGTEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY unique_topic (date)
-        )
-    `);
-  try {
-    await conn.execute("ALTER TABLE journal_entries ADD COLUMN color VARCHAR(30) AFTER category");
-  } catch {
-  }
-  try {
-    await conn.execute("RENAME TABLE fields TO learning_fields");
-  } catch {
-  }
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS learning_fields (
-            id VARCHAR(36) PRIMARY KEY,
-            name VARCHAR(255) NOT NULL,
-            description TEXT,
-            color VARCHAR(7),
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS learning_topics (
-            id VARCHAR(36) PRIMARY KEY,
-            field_id VARCHAR(36) NOT NULL,
-            name VARCHAR(255) NOT NULL,
-            description TEXT,
-            status ENUM('not_started','in_progress','on_hold','completed') NOT NULL DEFAULT 'not_started',
-            position INT DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            FOREIGN KEY(field_id) REFERENCES learning_fields(id) ON DELETE CASCADE
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS learning_subtopics (
-            id VARCHAR(36) PRIMARY KEY,
-            topic_id VARCHAR(36) NOT NULL,
-            name VARCHAR(255) NOT NULL,
-            description TEXT,
-            status ENUM('not_started','prioritized','in_progress','on_hold','completed') NOT NULL DEFAULT 'not_started',
-            start_date DATE,
-            end_date DATE,
-            position INT DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            FOREIGN KEY(topic_id) REFERENCES learning_topics(id) ON DELETE CASCADE
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS learning_notes (
-            id VARCHAR(36) PRIMARY KEY,
-            entity_type ENUM('field', 'topic', 'subtopic') NOT NULL,
-            entity_id VARCHAR(36) NOT NULL,
-            content LONGTEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY entity_note (entity_type, entity_id)
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS learning_attachments (
-            id VARCHAR(36) PRIMARY KEY,
-            entity_type ENUM('field', 'topic', 'subtopic') NOT NULL,
-            entity_id VARCHAR(36) NOT NULL,
-            file_name VARCHAR(255) NOT NULL,
-            file_path VARCHAR(1000) NOT NULL,
-            file_type VARCHAR(100),
-            file_size BIGINT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS learning_links (
-            id VARCHAR(36) PRIMARY KEY,
-            entity_type ENUM('field', 'topic', 'subtopic') NOT NULL,
-            entity_id VARCHAR(36) NOT NULL,
-            title VARCHAR(255),
-            url VARCHAR(1000) NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS learning_flowcharts (
-            id VARCHAR(36) PRIMARY KEY,
-            topic_id VARCHAR(36) NOT NULL,
-            nodes LONGTEXT,
-            edges LONGTEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY unique_topic (topic_id)
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS learning_checklist_items (
-            id VARCHAR(36) PRIMARY KEY,
-            subtopic_id VARCHAR(36) NOT NULL,
-            name VARCHAR(255) NOT NULL,
-            done TINYINT(1) NOT NULL DEFAULT 0,
-            position INT DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (subtopic_id) REFERENCES learning_subtopics(id) on DELETE CASCADE
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS learning_subtopic_topics (
-            subtopic_id VARCHAR(36) NOT NULL,
-            topic_id VARCHAR(36) NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (subtopic_id, topic_id),
-            FOREIGN KEY (subtopic_id) REFERENCES learning_subtopics(id) ON DELETE CASCADE,
-            FOREIGN KEY (topic_id) REFERENCES learning_topics(id) ON DELETE CASCADE
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS journal_entries (
-            id VARCHAR(36) PRIMARY KEY,
-            date DATE NOT NULL,
-            title VARCHAR(255),
-            category VARCHAR(100),
-            content LONGTEXT,
-            tags TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS scratch_notes (
-            id VARCHAR(36) PRIMARY KEY,
-            title VARCHAR(255) NOT NULL DEFAULT 'Untitled',
-            content LONGTEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        )
-    `);
-  await conn.execute(`
-        CREATE TABLE IF NOT EXISTS flowchart_canvases (
-            id VARCHAR(36) PRIMARY KEY,
-            name VARCHAR(100) NOT NULL,
-            nodes LONGTEXT,
-            edges LONGTEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY unique_name (name)
-        )
-    `);
-  for (const column of ["start_date", "end_date"]) {
+async function disconnect() {
+  if (pool) {
+    const old = pool;
+    pool = null;
     try {
-      await conn.execute(`ALTER TABLE tasks ADD COLUMN ${column} DATE`);
+      await old.end();
     } catch {
     }
   }
-  try {
-    await conn.execute("ALTER TABLE learning_subtopics MODIFY COLUMN status ENUM('not_started','prioritized','in_progress','on_hold','completed') NOT NULL DEFAULT 'not_started'");
-  } catch {
-  }
-  try {
-    await conn.execute("ALTER TABLE features MODIFY COLUMN status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog'");
-  } catch {
-  }
-  try {
-    await conn.execute("ALTER TABLE tasks MODIFY COLUMN status ENUM('backlog','prioritized','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog'");
-  } catch {
-  }
-  try {
-    await conn.execute("ALTER TABLE subtasks MODIFY COLUMN status ENUM('backlog','in_progress','on_hold','completed','cancelled') NOT NULL DEFAULT 'backlog'");
-  } catch {
-  }
+}
+const schema = "-- Postgres schema. Runs on every start, so every statement must be safe to repeat.\n-- Also used by scripts/migrate-mysql-to-supabase.mjs.\n-- Timestamps are stored as UTC without a time zone.\n\n-- WORK\n\nCREATE TABLE IF NOT EXISTS features (\n    id VARCHAR(36) PRIMARY KEY,\n    name VARCHAR(255) NOT NULL,\n    description TEXT,\n    status TEXT NOT NULL DEFAULT 'backlog' CHECK (status IN ('backlog','in_progress','on_hold','completed','cancelled')),\n    category TEXT NOT NULL DEFAULT 'work' CHECK (category IN ('work','side_project','learning','other','chore')),\n    priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low','medium','high','urgent')),\n    start_date DATE,\n    due_date DATE,\n    color VARCHAR(7),\n    icon VARCHAR(10),\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS tasks (\n    id VARCHAR(36) PRIMARY KEY,\n    feature_id VARCHAR(36) REFERENCES features(id) ON DELETE CASCADE,\n    name VARCHAR(255) NOT NULL,\n    description TEXT,\n    status TEXT NOT NULL DEFAULT 'backlog' CHECK (status IN ('backlog','prioritized','in_progress','on_hold','completed','cancelled')),\n    priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low','medium','high','urgent')),\n    type VARCHAR(50) DEFAULT 'feature',\n    due_date DATE,\n    start_date DATE,\n    end_date DATE,\n    position INT DEFAULT 0,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS subtasks (\n    id VARCHAR(36) PRIMARY KEY,\n    task_id VARCHAR(36) NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n    name VARCHAR(255) NOT NULL,\n    description TEXT,\n    status TEXT NOT NULL DEFAULT 'backlog' CHECK (status IN ('backlog','in_progress','on_hold','completed','cancelled')),\n    due_date DATE,\n    position INT DEFAULT 0,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS notes (\n    id VARCHAR(36) PRIMARY KEY,\n    entity_type TEXT NOT NULL CHECK (entity_type IN ('feature','task','subtask')),\n    entity_id VARCHAR(36) NOT NULL,\n    content TEXT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    UNIQUE (entity_type, entity_id)\n);\n\nCREATE TABLE IF NOT EXISTS attachments (\n    id VARCHAR(36) PRIMARY KEY,\n    entity_type TEXT NOT NULL CHECK (entity_type IN ('feature','task','subtask')),\n    entity_id VARCHAR(36) NOT NULL,\n    file_name VARCHAR(255) NOT NULL,\n    file_path VARCHAR(1000) NOT NULL,\n    file_type VARCHAR(100),\n    file_size BIGINT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS links (\n    id VARCHAR(36) PRIMARY KEY,\n    entity_type TEXT NOT NULL CHECK (entity_type IN ('feature','task','subtask')),\n    entity_id VARCHAR(36) NOT NULL,\n    title VARCHAR(255),\n    url VARCHAR(1000) NOT NULL,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS property_definitions (\n    id VARCHAR(36) PRIMARY KEY,\n    entity_type TEXT NOT NULL CHECK (entity_type IN ('feature','task','subtask')),\n    name VARCHAR(100) NOT NULL,\n    field_type TEXT NOT NULL CHECK (field_type IN ('text','date','number','single_select','multi_select')),\n    options TEXT,\n    position INT DEFAULT 0,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS property_values (\n    id VARCHAR(36) PRIMARY KEY,\n    definition_id VARCHAR(36) NOT NULL REFERENCES property_definitions(id) ON DELETE CASCADE,\n    entity_id VARCHAR(36) NOT NULL,\n    value TEXT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    UNIQUE (definition_id, entity_id)\n);\n\nCREATE TABLE IF NOT EXISTS flowcharts (\n    id VARCHAR(36) PRIMARY KEY,\n    date DATE NOT NULL UNIQUE,\n    nodes TEXT,\n    edges TEXT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS flowchart_canvases (\n    id VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,\n    name VARCHAR(100) NOT NULL UNIQUE,\n    nodes TEXT,\n    edges TEXT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\n-- LEARNING\n\nCREATE TABLE IF NOT EXISTS learning_fields (\n    id VARCHAR(36) PRIMARY KEY,\n    name VARCHAR(255) NOT NULL,\n    description TEXT,\n    color VARCHAR(7),\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS learning_topics (\n    id VARCHAR(36) PRIMARY KEY,\n    field_id VARCHAR(36) NOT NULL REFERENCES learning_fields(id) ON DELETE CASCADE,\n    name VARCHAR(255) NOT NULL,\n    description TEXT,\n    status TEXT NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started','in_progress','on_hold','completed')),\n    position INT DEFAULT 0,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS learning_subtopics (\n    id VARCHAR(36) PRIMARY KEY,\n    topic_id VARCHAR(36) NOT NULL REFERENCES learning_topics(id) ON DELETE CASCADE,\n    name VARCHAR(255) NOT NULL,\n    description TEXT,\n    status TEXT NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started','prioritized','in_progress','on_hold','completed')),\n    start_date DATE,\n    end_date DATE,\n    position INT DEFAULT 0,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\n-- Additional topics a subtopic belongs to (its main parent stays in learning_subtopics.topic_id)\nCREATE TABLE IF NOT EXISTS learning_subtopic_topics (\n    subtopic_id VARCHAR(36) NOT NULL REFERENCES learning_subtopics(id) ON DELETE CASCADE,\n    topic_id VARCHAR(36) NOT NULL REFERENCES learning_topics(id) ON DELETE CASCADE,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    PRIMARY KEY (subtopic_id, topic_id)\n);\n\nCREATE TABLE IF NOT EXISTS learning_notes (\n    id VARCHAR(36) PRIMARY KEY,\n    entity_type TEXT NOT NULL CHECK (entity_type IN ('field','topic','subtopic')),\n    entity_id VARCHAR(36) NOT NULL,\n    content TEXT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    UNIQUE (entity_type, entity_id)\n);\n\nCREATE TABLE IF NOT EXISTS learning_attachments (\n    id VARCHAR(36) PRIMARY KEY,\n    entity_type TEXT NOT NULL CHECK (entity_type IN ('field','topic','subtopic')),\n    entity_id VARCHAR(36) NOT NULL,\n    file_name VARCHAR(255) NOT NULL,\n    file_path VARCHAR(1000) NOT NULL,\n    file_type VARCHAR(100),\n    file_size BIGINT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS learning_links (\n    id VARCHAR(36) PRIMARY KEY,\n    entity_type TEXT NOT NULL CHECK (entity_type IN ('field','topic','subtopic')),\n    entity_id VARCHAR(36) NOT NULL,\n    title VARCHAR(255),\n    url VARCHAR(1000) NOT NULL,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS learning_flowcharts (\n    id VARCHAR(36) PRIMARY KEY,\n    topic_id VARCHAR(36) NOT NULL UNIQUE,\n    nodes TEXT,\n    edges TEXT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS learning_checklist_items (\n    id VARCHAR(36) PRIMARY KEY,\n    subtopic_id VARCHAR(36) NOT NULL REFERENCES learning_subtopics(id) ON DELETE CASCADE,\n    name VARCHAR(255) NOT NULL,\n    done SMALLINT NOT NULL DEFAULT 0,\n    position INT DEFAULT 0,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\n-- JOURNAL AND NOTES\n\nCREATE TABLE IF NOT EXISTS journal_entries (\n    id VARCHAR(36) PRIMARY KEY,\n    date DATE NOT NULL,\n    title VARCHAR(255),\n    category VARCHAR(100),\n    color VARCHAR(30),\n    content TEXT,\n    tags TEXT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\nCREATE TABLE IF NOT EXISTS scratch_notes (\n    id VARCHAR(36) PRIMARY KEY,\n    title VARCHAR(255) NOT NULL DEFAULT 'Untitled',\n    content TEXT,\n    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),\n    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')\n);\n\n-- Failed sign-ins on the phone page (rate limiting)\nCREATE TABLE IF NOT EXISTS web_login_failures (\n    at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc')\n);\n\n-- Keep updated_at current (MySQL did this with ON UPDATE CURRENT_TIMESTAMP)\nCREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$\nBEGIN\n    NEW.updated_at := now() AT TIME ZONE 'utc';\n    RETURN NEW;\nEND $$;\n\nDO $$\nDECLARE t text;\nBEGIN\n    FOR t IN SELECT table_name FROM information_schema.columns\n             WHERE table_schema = current_schema() AND column_name = 'updated_at'\n    LOOP\n        EXECUTE format('CREATE OR REPLACE TRIGGER touch_updated_at BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION set_updated_at()', t);\n    END LOOP;\n\n    -- Supabase exposes tables through a public web API. Row level security with no policies\n    -- shuts that door; the app and the phone page connect as the owner, which is unaffected.\n    FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema()\n    LOOP\n        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);\n    END LOOP;\nEND $$;\n";
+async function initSchema() {
+  await getConnection().script(schema);
 }
 function registerFeatureHandlers() {
   electron.ipcMain.handle("features:list", async (_, category) => {
@@ -906,8 +642,8 @@ function registerNoteHandlers() {
 }
 function registerLearningFieldsHandlers() {
   electron.ipcMain.handle("learning:fields:list", async () => {
-    const connection2 = getConnection();
-    const [rows] = await connection2.execute(
+    const connection = getConnection();
+    const [rows] = await connection.execute(
       `
         SELECT f.*,
             COUNT(DISTINCT t.id) AS topic_count,
@@ -1020,17 +756,19 @@ function registerLearningTopicHandlers() {
     const conn = getConnection();
     await conn.execute(`
             UPDATE learning_subtopics s
-            JOIN (
+            SET topic_id = other.topic_id
+            FROM (
                 SELECT subtopic_id, MIN(topic_id) AS topic_id
                 FROM learning_subtopic_topics
+                WHERE topic_id <> ?
                 GROUP BY subtopic_id
-            ) other ON other.subtopic_id = s.id
-            SET s.topic_id = other.topic_id
-            WHERE s.topic_id = ?
-        `, [id]);
+            ) other
+            WHERE other.subtopic_id = s.id AND s.topic_id = ?
+        `, [id, id]);
     await conn.execute(`
-            DELETE x FROM learning_subtopic_topics x
-            JOIN learning_subtopics s ON s.id = x.subtopic_id AND s.topic_id = x.topic_id
+            DELETE FROM learning_subtopic_topics x
+            USING learning_subtopics s
+            WHERE s.id = x.subtopic_id AND s.topic_id = x.topic_id
         `);
     await conn.execute("DELETE FROM learning_topics WHERE id = ?", [id]);
   });
@@ -1053,7 +791,7 @@ async function saveExtraTopics(subtopicId, topicIds) {
   await conn.execute("DELETE FROM learning_subtopic_topics WHERE subtopic_id = ?", [subtopicId]);
   for (const topicId of topicIds) {
     await conn.execute(
-      "INSERT IGNORE INTO learning_subtopic_topics (subtopic_id, topic_id) VALUES (?, ?)",
+      "INSERT INTO learning_subtopic_topics (subtopic_id, topic_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
       [subtopicId, topicId]
     );
   }
@@ -1403,7 +1141,7 @@ function registerJournalHandlers() {
     const now = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace("T", " ");
     const date = data.date || now.slice(0, 10);
     await conn.execute(
-      "INSERT INTO journal_entries (id, date, content, tags, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO journal_entries (id, date, title, content, tags, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       [id, date, data.title || null, data.content || null, JSON.stringify(data.tags || []), data.color || null, now, now]
     );
     const [rows] = await conn.execute(
@@ -1438,7 +1176,7 @@ function registerJournalHandlers() {
     const conn = getConnection();
     const like = `%${query}%`;
     const [rows] = await conn.execute(
-      "SELECT id, date, title, category, tags FROM journal_entries WHERE title LIKE ? OR content LIKE ? ORDER BY date DESC LIMIT 30",
+      "SELECT id, date, title, category, tags FROM journal_entries WHERE title ILIKE ? OR content ILIKE ? ORDER BY date DESC LIMIT 30",
       [like, like]
     );
     return rows.map(parseEntry);
@@ -1497,17 +1235,7 @@ function registerHandlers() {
   });
   electron.ipcMain.handle("config:test", async (_, config) => {
     try {
-      const mysql2 = await import("mysql2/promise");
-      const conn = await mysql2.createConnection({
-        host: config.host,
-        port: config.port,
-        user: config.user,
-        password: config.password,
-        database: config.database,
-        connectTimeout: 5e3,
-        dateStrings: true
-      });
-      await conn.end();
+      await testConnection(config);
       return { success: true };
     } catch (err) {
       return { success: false, error: err.message };

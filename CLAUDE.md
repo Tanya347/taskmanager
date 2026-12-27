@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-MyTasks is a personal desktop task manager: Electron + React 19 + Zustand + Tailwind, backed by a local MySQL server.
+MyTasks is a personal desktop task manager: Electron + React 19 + Zustand + Tailwind, backed by Postgres on Supabase. `web/` is a separate small app (Today only, for a phone) deployed to Vercel; see `SETUP.md`.
 
 ## Commands
 
@@ -16,12 +16,12 @@ npx tsc --noEmit -p tsconfig.web.json  --tsBuildInfoFile "${TMPDIR}web.tsbuildin
 npx tsc --noEmit -p tsconfig.node.json --tsBuildInfoFile "${TMPDIR}node.tsbuildinfo"   # electron/
 ```
 
-There is no linter or test suite. `DailyScratchpad.tsx` has a known type error.
+There is no linter or test suite. `web/` has its own dependencies: `cd web && npm run build`.
 
 - **Only the renderer hot reloads.** Changes under `electron/` (handlers, preload, schema) need `npm run dev` restarted. Until then the new UI talks to the old backend and writes can fail.
 - Keep `--tsBuildInfoFile` in the commands above; without it the cache files land in `out/`.
 - `out/` is committed to git, so building changes tracked files.
-- The dev app uses the user's real database. To experiment safely, launch with `--user-data-dir=<dir>` containing its own `db-config.json` that points at a throwaway database.
+- The dev app uses the user's real database. To experiment safely, launch with `--user-data-dir=<dir>` containing its own `supabase-config.json` that points at a throwaway database.
 
 ## Architecture
 
@@ -38,10 +38,16 @@ Channel names are plain strings that nothing type checks, so a mismatch between 
 
 ### Database
 
-- Connection settings are read from `db-config.json` in Electron's `userData` directory (entered on the Settings screen). There is one shared `mysql2` connection.
-- `mysql2`'s `execute` rejects `undefined`; pass `?? null`.
-- `dateStrings: true`, so dates reach the renderer as strings.
-- There are no migration files. `initSchema()` in `electron/db/schema.ts` runs at every start: `CREATE TABLE IF NOT EXISTS`, followed by `ALTER TABLE` statements wrapped in empty `try/catch`. A schema change needs both the `CREATE` (new installs) and an `ALTER` (existing ones), and a failing `ALTER` is silent.
+- The connection string and CA certificate are read from `supabase-config.json` in Electron's `userData` directory (entered on the Settings screen).
+- `getConnection().execute()` in `electron/db/connection.ts` wraps a `pg` pool and takes `?` placeholders. Don't put a literal `?` in SQL.
+- Dates and timestamps reach the renderer as strings; timestamps are UTC.
+- There are no migration files. `electron/db/schema.sql` runs at every start, so every statement must be repeatable. Changing an existing table needs a repeatable `ALTER` as well as the `CREATE`.
+- A trigger maintains `updated_at`. Row level security is enabled on every table to close Supabase's public API.
+- `scripts/backup.mjs` and `scripts/migrate-mysql-to-supabase.mjs` each list the tables; add new tables to both.
+
+### Phone page (`web/`)
+
+`web/api/app.js` is the whole backend, with password sign-in. It queries the same tables directly and **duplicates the status date rules** in `electron/db/status-dates.ts`; change both together. It never runs the schema. Both apps edit the one scratch pad, so neither may write back content the user didn't change.
 
 ### Two separate domains
 
@@ -52,7 +58,7 @@ A subtopic has one parent (`learning_subtopics.topic_id`) and optional extra top
 
 ### Status and dates
 
-- Task statuses (`Status`) and learning statuses (`LearningStatus`) are different unions in `src/types/index.ts`. Adding a value also means updating the DB `ENUM`, the badge component, the board's column config and column order, and other `Record<…Status, …>` maps.
+- Task statuses (`Status`) and learning statuses (`LearningStatus`) are different unions in `src/types/index.ts`. Adding a value also means updating the DB `CHECK` constraint, the badge component, the board's column config and column order, and other `Record<…Status, …>` maps.
 - Start and end dates for **tasks and subtopics** are assigned in the backend (`electron/db/status-dates.ts`). Update handlers return the dates they changed, and the renderer must merge them into local state.
 - **Projects** do the equivalent in the store (`updateFeature`), using `due_date` as the end date.
 - Subtasks and topics deliberately have no status control or automatic dates.

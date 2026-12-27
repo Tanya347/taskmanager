@@ -10,13 +10,7 @@ interface Props {
 export function SettingsPage({ setupMode }: Props) {
   const { navigate, setDBConnected, dbConnected } = useStore()
 
-  const [config, setConfig] = useState<DBConfig>({
-    host: '127.0.0.1',
-    port: 3306,
-    user: '',
-    password: '',
-    database: ''
-  })
+  const [config, setConfig] = useState<DBConfig>({ url: '', ca: '' })
 
   const [status, setStatus] = useState<
     'idle' | 'testing' | 'saving' | 'ok' | 'error'
@@ -62,21 +56,6 @@ export function SettingsPage({ setupMode }: Props) {
     }
   }
 
-  const f = (field: keyof DBConfig) => ({
-    value: String(config[field]),
-
-    onChange: (
-      e: React.ChangeEvent<HTMLInputElement>
-    ) =>
-      setConfig(c => ({
-        ...c,
-        [field]:
-          field === 'port'
-            ? Number(e.target.value)
-            : e.target.value
-      }))
-  })
-
   return (
     <div className="flex-1 flex flex-col h-full bg-canvas overflow-auto">
         <div className="max-w-md mx-auto w-full py-12 px-6">
@@ -105,8 +84,8 @@ export function SettingsPage({ setupMode }: Props) {
 
             <p className="text-text-muted text-sm">
                 {setupMode
-                ? 'Set up your local MySQL connection to get started'
-                : 'MySQL connection configuration'}
+                ? 'Connect to your Supabase database to get started'
+                : 'Supabase connection'}
             </p>
             </div>
         </div>
@@ -114,70 +93,29 @@ export function SettingsPage({ setupMode }: Props) {
         {/* Form */}
         <div className="card p-5 space-y-4">
 
-            <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
-                <label className="block text-xs font-medium text-text-secondary mb-1">
-                Host
-                </label>
-
-                <input
-                className="input-base"
-                placeholder="127.0.0.1"
-                {...f('host')}
-                />
-            </div>
-
             <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">
-                Port
-                </label>
-
-                <input
-                className="input-base"
-                type="number"
-                placeholder="3306"
-                {...f('port')}
-                />
-            </div>
-            </div>
-
-            <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">
-                Database Name
-            </label>
-
-            <input
-                className="input-base"
-                placeholder="task_manager"
-                {...f('database')}
-            />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-            <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">
-                Username
-                </label>
-
-                <input
-                className="input-base"
-                placeholder="root"
-                {...f('user')}
-                />
-            </div>
-
-            <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">
-                Password
-                </label>
-
-                <input
+              <label className="block text-xs font-medium text-text-secondary mb-1">
+                Connection string
+              </label>
+              <input
                 className="input-base"
                 type="password"
-                placeholder="••••••"
-                {...f('password')}
-                />
+                placeholder="postgresql://postgres.xxxx:password@….pooler.supabase.com:5432/postgres"
+                value={config.url}
+                onChange={e => setConfig(c => ({ ...c, url: e.target.value.trim() }))}
+              />
             </div>
+
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">
+                SSL certificate
+              </label>
+              <textarea
+                className="input-base font-mono text-xs h-24"
+                placeholder="-----BEGIN CERTIFICATE-----"
+                value={config.ca ?? ''}
+                onChange={e => setConfig(c => ({ ...c, ca: e.target.value }))}
+              />
             </div>
 
             {/* Status indicator */}
@@ -237,18 +175,10 @@ export function SettingsPage({ setupMode }: Props) {
         <div className="mt-6 p-4 bg-learn-bg rounded-xl border border-learn-fg/20 text-xs text-learn-fg space-y-1.5">
             <p className="font-medium">Setup instructions</p>
 
-            <p>1. Make sure MySQL is running on your machine</p>
-
-            <p>
-            2. Create a database:{' '}
-            <code className="bg-white/60 px-1 rounded">
-                CREATE DATABASE task_manager;
-            </code>
-            </p>
-
-            <p>3. Enter your credentials above and click Connect</p>
-
-            <p>4. Tables will be created automatically</p>
+            <p>1. In Supabase, press Connect and copy the <b>Session pooler</b> string</p>
+            <p>2. Replace [YOUR-PASSWORD] in it with your database password</p>
+            <p>3. Under Database Settings → SSL, download the certificate and paste its contents above</p>
+            <p>4. Tables are created automatically</p>
         </div>
 
         </div>

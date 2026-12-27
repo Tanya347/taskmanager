@@ -1,6 +1,5 @@
 import { ipcMain, IpcMain } from "electron";
-import { getConnection } from "../../connection";
-import { RowDataPacket } from "mysql2";
+import { getConnection, RowDataPacket } from "../../connection";
 import { randomUUID} from "crypto";
 
 function parseEntry(row: RowDataPacket) {
@@ -50,7 +49,7 @@ export function registerJournalHandlers() {
         const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
         const date = (data.date as string) || now.slice(0,10);
         await conn.execute(
-            "INSERT INTO journal_entries (id, date, content, tags, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO journal_entries (id, date, title, content, tags, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [id, date, data.title || null, data.content || null, JSON.stringify(data.tags || []), data.color || null, now, now] as any[]
         );
         const [rows] = await conn.execute<RowDataPacket[]>(
@@ -91,7 +90,7 @@ export function registerJournalHandlers() {
         const conn = getConnection();
         const like = `%${query}%`;
         const [rows] = await conn.execute<RowDataPacket[]>(
-            "SELECT id, date, title, category, tags FROM journal_entries WHERE title LIKE ? OR content LIKE ? ORDER BY date DESC LIMIT 30",
+            "SELECT id, date, title, category, tags FROM journal_entries WHERE title ILIKE ? OR content ILIKE ? ORDER BY date DESC LIMIT 30",
             [like, like]
         );
         return (rows as RowDataPacket[]).map(parseEntry);
