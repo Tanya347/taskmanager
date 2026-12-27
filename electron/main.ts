@@ -24,6 +24,21 @@ import { registerJournalHandlers } from './db/handlers/journal/entries'
 
 let mainWindow: BrowserWindow | null = null
 
+// The connection attempt made at launch; config:get waits for it
+let startup: Promise<void> = Promise.resolve()
+
+async function connectSaved() {
+    const config = loadConfig()
+    if(!config) return
+    try {
+        await connect(config)
+        await initSchema()
+    } catch (err) {
+        // the renderer will show the connection screen
+        console.error('Could not connect at startup:', (err as Error).message)
+    }
+}
+
 function createWindow() {
     mainWindow = new BrowserWindow({
         width: 1400,
@@ -75,6 +90,7 @@ function registerHandlers() {
 
     // Config handlers
     ipcMain.handle('config:get', async() =>{
+        await startup
         const config = loadConfig()
         const connected = isConnected()
         return {config, connected}
@@ -101,19 +117,10 @@ function registerHandlers() {
     })
 }
 
-app.whenReady().then(async() => {
+app.whenReady().then(() => {
     registerHandlers()
+    startup = connectSaved()
     createWindow()
-
-    const config = loadConfig()
-    if(config) {
-        try {
-            await connect(config)
-            await initSchema()
-        } catch {
-            // will prompt user to re-configure in renderer
-        }
-    }
 
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -1183,6 +1183,17 @@ function registerJournalHandlers() {
   });
 }
 let mainWindow = null;
+let startup = Promise.resolve();
+async function connectSaved() {
+  const config = loadConfig();
+  if (!config) return;
+  try {
+    await connect(config);
+    await initSchema();
+  } catch (err) {
+    console.error("Could not connect at startup:", err.message);
+  }
+}
 function createWindow() {
   mainWindow = new electron.BrowserWindow({
     width: 1400,
@@ -1229,6 +1240,7 @@ function registerHandlers() {
   registerLearningChecklistHandlers();
   registerFlowchartCanvasHandlers();
   electron.ipcMain.handle("config:get", async () => {
+    await startup;
     const config = loadConfig();
     const connected = isConnected();
     return { config, connected };
@@ -1252,17 +1264,10 @@ function registerHandlers() {
     }
   });
 }
-electron.app.whenReady().then(async () => {
+electron.app.whenReady().then(() => {
   registerHandlers();
+  startup = connectSaved();
   createWindow();
-  const config = loadConfig();
-  if (config) {
-    try {
-      await connect(config);
-      await initSchema();
-    } catch {
-    }
-  }
   electron.app.on("activate", () => {
     if (electron.BrowserWindow.getAllWindows().length === 0) createWindow();
   });
