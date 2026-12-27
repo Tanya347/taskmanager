@@ -253,3 +253,9 @@ export interface GoalInput {
     reward_url?: string
     items: GoalLink[]
 }
+
+export interface Reward {
+    id: string
+    name: string
+    done: boolean
+}

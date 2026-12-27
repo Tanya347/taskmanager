@@ -18,7 +18,7 @@ const TABLES = [
     'property_definitions', 'property_values', 'flowcharts', 'flowchart_canvases',
     'learning_fields', 'learning_topics', 'learning_subtopics', 'learning_subtopic_topics',
     'learning_notes', 'learning_attachments', 'learning_links', 'learning_flowcharts',
-    'learning_checklist_items', 'journal_entries', 'scratch_notes', 'goals', 'goal_items',
+    'learning_checklist_items', 'journal_entries', 'scratch_notes', 'goals', 'goal_items', 'rewards',
 ]
 
 function ask(question, { secret = false } = {}) {

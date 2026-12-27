@@ -148,9 +148,10 @@ async function login(req, { password }) {
 // ---- goals (the completion rule and saving live in the database: electron/db/schema.sql)
 
 async function goalsPage() {
-    const [goals, items, options] = await Promise.all([
+    const [goals, items, rewards, options] = await Promise.all([
         query('SELECT id, name, reward, reward_url, claimed_at FROM goals ORDER BY claimed_at IS NOT NULL, created_at DESC'),
         query('SELECT * FROM goal_progress ORDER BY item_type, name'),
+        query('SELECT id, name, done FROM rewards ORDER BY done, created_at, name'),
         query(`
             SELECT 'task' AS type, t.id, t.name, f.name AS context, t.status IN ('completed', 'cancelled') AS closed
             FROM tasks t LEFT JOIN features f ON f.id = t.feature_id
@@ -162,7 +163,7 @@ async function goalsPage() {
             ORDER BY type, name
         `),
     ])
-    return { goals: goals.map(g => ({ ...g, items: items.filter(i => i.goal_id === g.id) })), options }
+    return { goals: goals.map(g => ({ ...g, items: items.filter(i => i.goal_id === g.id) })), rewards, options }
 }
 
 async function saveGoal({ id, name, reward, reward_url, items }) {
@@ -188,6 +189,22 @@ async function claimGoal({ id, claimed }) {
 
 async function deleteGoal({ id }) {
     await query('DELETE FROM goals WHERE id = $1', [String(id)])
+    return [200, {}]
+}
+
+async function addReward({ name }) {
+    if (typeof name !== 'string' || !name.trim()) return [400, { error: 'A reward needs a name' }]
+    await query('INSERT INTO rewards (id, name) VALUES ($1, $2)', [crypto.randomUUID(), name.trim().slice(0, 255)])
+    return [200, {}]
+}
+
+async function setRewardDone({ id, done }) {
+    await query('UPDATE rewards SET done = $1::boolean WHERE id = $2', [!!done, String(id)])
+    return [200, {}]
+}
+
+async function deleteReward({ id }) {
+    await query('DELETE FROM rewards WHERE id = $1', [String(id)])
     return [200, {}]
 }
 
@@ -220,7 +237,7 @@ async function route(req) {
     if (body.action === 'login') return login(req, body)
     if (!signedIn(req)) return [401, { error: 'Sign in' }]
     if (body.action === 'logout') return [200, {}, sessionCookie(req, '', 0)]
-    const actions = { setStatus, createTask, saveScratch, saveGoal, claimGoal, deleteGoal }
+    const actions = { setStatus, createTask, saveScratch, saveGoal, claimGoal, deleteGoal, addReward, setRewardDone, deleteReward }
     return Object.hasOwn(actions, body.action) ? actions[body.action](body) : [400, { error: 'Unknown action' }]
 }
 

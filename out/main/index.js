@@ -385,6 +385,25 @@ BEGIN
     FROM jsonb_array_elements(p_items) i;
 END $$;
 
+-- A list of reward ideas to pick from when making a goal
+CREATE TABLE IF NOT EXISTS rewards (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL CHECK (btrim(name) <> ''),
+    url VARCHAR(1000) CHECK (url ~* '^https?://'),
+    done BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')
+);
+
+CREATE OR REPLACE FUNCTION add_reward(p_id text, p_name text, p_url text)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE link text := NULLIF(btrim(p_url), '');
+BEGIN
+    IF link !~* '^[a-z][a-z0-9+.-]*:' THEN
+        link := 'https://' || link;
+    END IF;
+    INSERT INTO rewards (id, name, url) VALUES (p_id, btrim(p_name), link);
+END $$;
+
 -- Failed sign-ins on the phone page (rate limiting)
 CREATE TABLE IF NOT EXISTS web_login_failures (
     at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc')
@@ -1554,6 +1573,19 @@ function registerGoalHandlers() {
       "UPDATE goals SET claimed_at = CASE WHEN ?::boolean THEN now() AT TIME ZONE 'utc' END WHERE id = ?",
       [claimed, id]
     );
+  });
+  electron.ipcMain.handle("rewards:list", async () => {
+    const [rows] = await getConnection().execute("SELECT id, name, url, done FROM rewards ORDER BY done, created_at, name");
+    return rows;
+  });
+  electron.ipcMain.handle("rewards:add", async (_, name, url) => {
+    await getConnection().execute("SELECT add_reward(?, ?, ?)", [crypto.randomUUID(), name, url]);
+  });
+  electron.ipcMain.handle("rewards:setDone", async (_, id, done) => {
+    await getConnection().execute("UPDATE rewards SET done = ?::boolean WHERE id = ?", [done, id]);
+  });
+  electron.ipcMain.handle("rewards:delete", async (_, id) => {
+    await getConnection().execute("DELETE FROM rewards WHERE id = ?", [id]);
   });
   electron.ipcMain.handle("goals:delete", async (_, id) => {
     await getConnection().execute("DELETE FROM goals WHERE id = ?", [id]);

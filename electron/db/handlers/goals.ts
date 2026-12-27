@@ -53,6 +53,23 @@ export function registerGoalHandlers() {
         )
     })
 
+    ipcMain.handle('rewards:list', async () => {
+        const [rows] = await getConnection().execute<RowDataPacket[]>('SELECT id, name, done FROM rewards ORDER BY done, created_at, name')
+        return rows
+    })
+
+    ipcMain.handle('rewards:add', async (_, name: string) => {
+        await getConnection().execute('INSERT INTO rewards (id, name) VALUES (?, ?)', [randomUUID(), name.trim()])
+    })
+
+    ipcMain.handle('rewards:setDone', async (_, id: string, done: boolean) => {
+        await getConnection().execute('UPDATE rewards SET done = ?::boolean WHERE id = ?', [done, id])
+    })
+
+    ipcMain.handle('rewards:delete', async (_, id: string) => {
+        await getConnection().execute('DELETE FROM rewards WHERE id = ?', [id])
+    })
+
     ipcMain.handle('goals:delete', async (_, id: string) => {
         await getConnection().execute('DELETE FROM goals WHERE id = ?', [id])
     })

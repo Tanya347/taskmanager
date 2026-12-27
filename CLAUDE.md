@@ -58,7 +58,7 @@ A subtopic has one parent (`learning_subtopics.topic_id`) and optional extra top
 
 ### Goals
 
-A goal has one reward and links to tasks, projects and topics (`goals`, `goal_items`). Both apps read the `goal_progress` view for what counts as done and write through the `save_goal()` function, so change those rules in `schema.sql`. The web page only works once the Mac app has run the current schema.
+A goal has one reward and links to tasks, projects and topics (`goals`, `goal_items`). Both apps read the `goal_progress` view for what counts as done and write through the `save_goal()` function, so change those rules in `schema.sql`. `rewards` is a separate list of ideas; picking one copies its name and link into the goal. The web page only works once the Mac app has run the current schema.
 
 ### Status and dates
 

@@ -1,4 +1,4 @@
-import { Feature, Task, Subtask, Note, Attachment, Link, PropertyDefinition, PropertyValue, DBConfig, EntityType, JournalDateGroup, StatusDates, Goal, GoalOption, GoalInput, GoalItemType } from './types';
+import { Feature, Task, Subtask, Note, Attachment, Link, PropertyDefinition, PropertyValue, DBConfig, EntityType, JournalDateGroup, StatusDates, Goal, GoalOption, GoalInput, GoalItemType, Reward } from './types';
 
 export interface ElectronAPI {
     config: {
@@ -128,6 +128,12 @@ export interface ElectronAPI {
         save(data: GoalInput): Promise<void>;
         link(goalId: string, type: GoalItemType, itemId: string, linked: boolean): Promise<void>;
         claim(id: string, claimed: boolean): Promise<void>;
+        delete(id: string): Promise<void>;
+    };
+    rewards: {
+        list(): Promise<Reward[]>;
+        add(name: string): Promise<void>;
+        setDone(id: string, done: boolean): Promise<void>;
         delete(id: string): Promise<void>;
     };
     journal: {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Plus, Gift, Check, Circle, Pencil, Trash2, ExternalLink, X } from 'lucide-react'
+import { Plus, Gift, Check, Circle, Pencil, Trash2, ExternalLink, X, ChevronDown, ChevronRight } from 'lucide-react'
 import { ConfirmDialog } from '../components/common/ConfirmDialog'
-import type { Goal, GoalItemType, GoalLink, GoalOption } from '../types'
+import type { Goal, GoalItemType, GoalLink, GoalOption, Reward } from '../types'
 
 const TYPE_LABELS: Record<GoalItemType, string> = { task: 'Task', project: 'Project', topic: 'Topic' }
 const PART_LABELS: Record<GoalItemType, string> = { task: 'subtasks', project: 'tasks', topic: 'subtopics' }
@@ -12,13 +12,16 @@ const message = (err: unknown) => (err as Error).message.replace(/^.*?Error: /, 
 
 export function GoalsPage() {
     const [goals, setGoals] = useState<Goal[] | null>(null)
+    const [rewards, setRewards] = useState<Reward[]>([])
     const [editing, setEditing] = useState<Goal | 'new' | null>(null)
     const [deleting, setDeleting] = useState<Goal | null>(null)
     const [error, setError] = useState('')
 
     const load = async () => {
         try {
-            setGoals(await window.api.goals.list())
+            const [goalList, rewardList] = await Promise.all([window.api.goals.list(), window.api.rewards.list()])
+            setGoals(goalList)
+            setRewards(rewardList)
             setError('')
         } catch (err) { setError(message(err)) }
     }
@@ -30,8 +33,12 @@ export function GoalsPage() {
         return () => window.removeEventListener('focus', load)
     }, [])
 
+    // Returns whether it worked, so forms know when to clear
     const run = async (action: Promise<void>) => {
-        try { await action; await load() } catch (err) { setError(message(err)) }
+        try { await action; await load(); return true } catch (err) {
+            setError(message(err))
+            return false
+        }
     }
 
     return (
@@ -51,6 +58,7 @@ export function GoalsPage() {
             <div className="flex-1 overflow-y-auto">
                 <div className="max-w-2xl mx-auto px-6 py-5 space-y-4">
                     {error && <p className="text-sm text-cancelled-fg">{error}</p>}
+                    {goals && <RewardList rewards={rewards} run={run} />}
                     {goals?.length === 0 && (
                         <p className="py-4 px-4 bg-canvas rounded-xl border border-border-light text-text-muted text-sm">
                             No goals yet. Create one and give yourself something to look forward to.
@@ -71,6 +79,7 @@ export function GoalsPage() {
             {editing && (
                 <GoalForm
                     goal={editing === 'new' ? null : editing}
+                    rewards={rewards}
                     onClose={() => setEditing(null)}
                     onSaved={() => { setEditing(null); load() }}
                 />
@@ -87,6 +96,45 @@ export function GoalsPage() {
                     onConfirm={() => run(window.api.goals.delete(deleting.id))}
                 />
             )}
+        </div>
+    )
+}
+
+function RewardList({ rewards, run }: { rewards: Reward[], run: (action: Promise<void>) => Promise<boolean> }) {
+    const [name, setName] = useState('')
+    const [open, setOpen] = useState(false)
+
+    const add = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!name.trim()) return
+        if (await run(window.api.rewards.add(name))) setName('')
+    }
+
+    return (
+        <div className="card p-4 space-y-2">
+            <button type="button" className="w-full flex items-center gap-2 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {open ? <ChevronDown className="w-4 h-4 text-text-muted" /> : <ChevronRight className="w-4 h-4 text-text-muted" />}
+                <h2 className="font-semibold text-sm text-text-base flex-1">Reward list</h2>
+                <span className="text-xs text-text-muted">{rewards.filter(r => !r.done).length} to pick from</span>
+            </button>
+            {open && <>
+            <ul className="max-h-48 overflow-y-auto">
+                {rewards.map(r => (
+                    <li key={r.id} className="flex items-center gap-2 py-1 text-sm group">
+                        <input type="checkbox" checked={r.done} aria-label={r.name} onChange={() => run(window.api.rewards.setDone(r.id, !r.done))} />
+                        <span className={`flex-1 min-w-0 truncate ${r.done ? 'line-through text-text-muted' : ''}`}>{r.name}</span>
+                        <button className="text-text-muted opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label={`Remove ${r.name}`}
+                            onClick={() => run(window.api.rewards.delete(r.id))}>
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            <form className="flex gap-2" onSubmit={add}>
+                <input className="input-base" placeholder="Add a reward…" value={name} onChange={e => setName(e.target.value)} maxLength={255} />
+                <button className="btn-secondary" disabled={!name.trim()}>Add</button>
+            </form>
+            </>}
         </div>
     )
 }
@@ -160,7 +208,7 @@ function GoalCard({ goal, onEdit, onDelete, onClaim }: {
     )
 }
 
-function GoalForm({ goal, onClose, onSaved }: { goal: Goal | null, onClose: () => void, onSaved: () => void }) {
+function GoalForm({ goal, rewards, onClose, onSaved }: { goal: Goal | null, rewards: Reward[], onClose: () => void, onSaved: () => void }) {
     const [name, setName] = useState(goal?.name ?? '')
     const [reward, setReward] = useState(goal?.reward ?? '')
     const [url, setUrl] = useState(goal?.reward_url ?? '')
@@ -205,6 +253,17 @@ function GoalForm({ goal, onClose, onSaved }: { goal: Goal | null, onClose: () =
                 </div>
                 <input className="input-base" placeholder="Goal" value={name} onChange={e => setName(e.target.value)} maxLength={255} autoFocus />
                 <input className="input-base" placeholder="Reward" value={reward} onChange={e => setReward(e.target.value)} maxLength={255} />
+                {rewards.some(r => !r.done) && (
+                    <div className="flex flex-wrap items-center gap-1.5 max-h-20 overflow-y-auto">
+                        <span className="text-xs text-text-muted">From your list:</span>
+                        {rewards.filter(r => !r.done).map(r => (
+                            <button key={r.id} type="button" className={`tag border ${reward === r.name ? 'bg-accent-light text-accent border-accent' : 'border-border-base text-text-secondary'}`}
+                                onClick={() => setReward(r.name)}>
+                                {r.name}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <input className="input-base" placeholder="Reward link (optional)" value={url} onChange={e => setUrl(e.target.value)} maxLength={990} />
 
                 <p className="text-xs font-medium text-text-secondary">Linked to ({items.length})</p>

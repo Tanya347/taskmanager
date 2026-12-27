@@ -302,6 +302,15 @@ BEGIN
     FROM jsonb_array_elements(p_items) i;
 END $$;
 
+-- A list of reward ideas to pick from when making a goal
+CREATE TABLE IF NOT EXISTS rewards (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL CHECK (btrim(name) <> ''),
+    url VARCHAR(1000) CHECK (url ~* '^https?://'),   -- unused; kept so earlier rows and backups still load
+    done BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')
+);
+
 -- Failed sign-ins on the phone page (rate limiting)
 CREATE TABLE IF NOT EXISTS web_login_failures (
     at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc')

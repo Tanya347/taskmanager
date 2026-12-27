@@ -130,6 +130,12 @@ electron.contextBridge.exposeInMainWorld("api", {
     claim: (id, claimed) => electron.ipcRenderer.invoke("goals:claim", id, claimed),
     delete: (id) => electron.ipcRenderer.invoke("goals:delete", id)
   },
+  rewards: {
+    list: () => electron.ipcRenderer.invoke("rewards:list"),
+    add: (name, url) => electron.ipcRenderer.invoke("rewards:add", name, url),
+    setDone: (id, done) => electron.ipcRenderer.invoke("rewards:setDone", id, done),
+    delete: (id) => electron.ipcRenderer.invoke("rewards:delete", id)
+  },
   journal: {
     listDates: () => electron.ipcRenderer.invoke("journal:listDates"),
     listByDate: (date) => electron.ipcRenderer.invoke("journal:listByDate", date),

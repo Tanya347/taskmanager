@@ -38,7 +38,7 @@ export function Goals({ onError }) {
     if (!data) return <p className="center">{error || 'Loading…'} {error && <button onClick={load}>Retry</button>}</p>
 
     if (editing) {
-        return <GoalForm goal={editing} options={data.options} act={act} onClose={() => setEditing(null)} />
+        return <GoalForm goal={editing} rewards={data.rewards} options={data.options} act={act} onClose={() => setEditing(null)} />
     }
 
     return (
@@ -49,6 +49,7 @@ export function Goals({ onError }) {
             </header>
 
             {error && <p className="error">{error}</p>}
+            <RewardList rewards={data.rewards} act={act} run={run} />
             <button className="primary" onClick={() => setEditing({})}>New goal</button>
             {!data.goals.length && <p className="empty">No goals yet</p>}
 
@@ -96,7 +97,44 @@ export function Goals({ onError }) {
     )
 }
 
-function GoalForm({ goal, options, act, onClose }) {
+function RewardList({ rewards, act, run }) {
+    const [name, setName] = useState('')
+    const [error, setError] = useState('')
+
+    const add = async e => {
+        e.preventDefault()
+        if (!name.trim()) return
+        const failed = await act('addReward', { name })
+        setError(failed ?? '')
+        if (!failed) setName('')
+    }
+
+    return (
+        <details className="card goal">
+            <summary className="name">Reward list <small>· {rewards.filter(r => !r.done).length} to pick from</small></summary>
+            {rewards.length > 0 && (
+                <ul className="rewards">
+                    {rewards.map(r => (
+                        <li key={r.id}>
+                            <label className="grow">
+                                <input type="checkbox" checked={r.done} onChange={() => run('setRewardDone', { id: r.id, done: !r.done })} />
+                                <span className={r.done ? 'struck' : ''}>{r.name}</span>
+                            </label>
+                            <button aria-label={`Remove ${r.name}`} onClick={() => confirm(`Remove "${r.name}"?`) && run('deleteReward', { id: r.id })}>✕</button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <form className="fields" onSubmit={add}>
+                <input value={name} onChange={e => setName(e.target.value)} placeholder="Add a reward…" maxLength={255} />
+                {name && <button>Add reward</button>}
+                {error && <p className="error">{error}</p>}
+            </form>
+        </details>
+    )
+}
+
+function GoalForm({ goal, rewards, options, act, onClose }) {
     const [name, setName] = useState(goal.name ?? '')
     const [reward, setReward] = useState(goal.reward ?? '')
     const [url, setUrl] = useState(goal.reward_url ?? '')
@@ -128,6 +166,15 @@ function GoalForm({ goal, options, act, onClose }) {
             <form className="fields" onSubmit={submit}>
                 <input value={name} onChange={e => setName(e.target.value)} placeholder="Goal" maxLength={255} />
                 <input value={reward} onChange={e => setReward(e.target.value)} placeholder="Reward" maxLength={255} />
+                {rewards.some(r => !r.done) && (
+                    <div className="chips">
+                        {rewards.filter(r => !r.done).map(r => (
+                            <button key={r.id} type="button" aria-pressed={reward === r.name} onClick={() => setReward(r.name)}>
+                                {r.name}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <input value={url} onChange={e => setUrl(e.target.value)} placeholder="Reward link (optional)" maxLength={990} inputMode="url" autoCapitalize="none" />
 
                 <h2>Linked to ({items.length})</h2>

@@ -131,6 +131,12 @@ contextBridge.exposeInMainWorld('api', {
         claim: (id: string, claimed: boolean) => ipcRenderer.invoke('goals:claim', id, claimed),
         delete: (id: string) => ipcRenderer.invoke('goals:delete', id),
     },
+    rewards: {
+        list: () => ipcRenderer.invoke('rewards:list'),
+        add: (name: string) => ipcRenderer.invoke('rewards:add', name),
+        setDone: (id: string, done: boolean) => ipcRenderer.invoke('rewards:setDone', id, done),
+        delete: (id: string) => ipcRenderer.invoke('rewards:delete', id),
+    },
     journal: {
         listDates: () => ipcRenderer.invoke('journal:listDates'),
         listByDate: (date:string) => ipcRenderer.invoke('journal:listByDate', date),
