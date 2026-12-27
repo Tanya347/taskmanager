@@ -6,6 +6,7 @@ import { TodayPage } from './pages/TodayPage'
 import { LearningPage } from './pages/LearningPage'
 import { LearningFieldPage } from './pages/LearningFieldPage'
 import { JournalPage } from './pages/JournalPage'
+import { GoalsPage } from './pages/GoalsPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { ProjectDetailPage } from './pages/ProjectDetailPage'
 import { AllTasksPage } from './pages/AllTasksPage'
@@ -71,6 +72,7 @@ function AppInner() {
                 {view === 'learning' && <LearningPage />}
                 {view === 'learning-field' && <LearningFieldPage />}
                 {view === 'journal' && <JournalPage />}
+                {view === 'goals' && <GoalsPage />}
                 {/* {view === 'notes' && <NotesPage />} */}
                 {view === 'projects' && <ProjectsPage />}
                 {view === 'all-tasks' && <AllTasksPage />}

@@ -5,6 +5,7 @@ import {
   FolderOpen,
   GraduationCap,
   BookOpen,
+  Trophy,
 } from "lucide-react"
 
 import { useStore } from "../../store"
@@ -84,6 +85,14 @@ export function Sidebar() {
           label="Journal"
           active={view === "journal"}
           onClick={() => navigate("journal")}
+        />
+
+        {/* Goals */}
+        <SidebarItem
+          icon={<Trophy className="w-3.5 h-3.5" />}
+          label="Goals"
+          active={view === "goals"}
+          onClick={() => navigate("goals")}
         />
 
         {(features.length > 0 || recentFields.length > 0) && (

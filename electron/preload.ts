@@ -123,6 +123,14 @@ contextBridge.exposeInMainWorld('api', {
             delete: (id: string) => ipcRenderer.invoke('learning:checklist:delete', id)
         }
     },
+    goals: {
+        list: () => ipcRenderer.invoke('goals:list'),
+        options: () => ipcRenderer.invoke('goals:options'),
+        save: (data: unknown) => ipcRenderer.invoke('goals:save', data),
+        link: (goalId: string, type: string, itemId: string, linked: boolean) => ipcRenderer.invoke('goals:link', goalId, type, itemId, linked),
+        claim: (id: string, claimed: boolean) => ipcRenderer.invoke('goals:claim', id, claimed),
+        delete: (id: string) => ipcRenderer.invoke('goals:delete', id),
+    },
     journal: {
         listDates: () => ipcRenderer.invoke('journal:listDates'),
         listByDate: (date:string) => ipcRenderer.invoke('journal:listByDate', date),

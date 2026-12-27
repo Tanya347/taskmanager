@@ -20,6 +20,7 @@ import { AttachmentsPanel } from '../components/common/AttachmentsPanel'
 import { LinksPanel } from '../components/common/LinksPanel'
 import { TaskModal } from '../components/tasks/TaskModal'
 import { format } from 'date-fns'
+import { GoalPicker } from '../components/common/GoalPicker'
 
 const noStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
 
@@ -95,6 +96,8 @@ export function ProjectDetailPage() {
               <StatusBadge status={project.status} size="sm" />
 
               <PriorityBadge priority={project.priority} />
+
+              <GoalPicker type="project" itemId={project.id} />
 
               {(project.start_date || project.due_date) && (
                 <span className="text-xs text-text-muted flex items-center gap-1">

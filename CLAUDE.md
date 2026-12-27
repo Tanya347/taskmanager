@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-MyTasks is a personal desktop task manager: Electron + React 19 + Zustand + Tailwind, backed by Postgres on Supabase. `web/` is a separate small app (Today only, for a phone) deployed to Vercel; see `SETUP.md`.
+MyTasks is a personal desktop task manager: Electron + React 19 + Zustand + Tailwind, backed by Postgres on Supabase. `web/` is a separate small app (for a phone) deployed to Vercel; see `SETUP.md`. It has Today and Goals tabs.
 
 ## Commands
 
@@ -55,6 +55,10 @@ Channel names are plain strings that nothing type checks, so a mismatch between 
 - **Learning:** fields → topics → subtopics → checklist items. Tables, handlers and `window.api.learning.*` are all `learning_` / `learning`-prefixed, with their own copies of notes, links, attachments and flowcharts.
 
 A subtopic has one parent (`learning_subtopics.topic_id`) and optional extra topics in `learning_subtopic_topics`. Anything listing or counting a topic's subtopics must include both, and deleting a topic must first re-parent shared subtopics (the foreign key cascades).
+
+### Goals
+
+A goal has one reward and links to tasks, projects and topics (`goals`, `goal_items`). Both apps read the `goal_progress` view for what counts as done and write through the `save_goal()` function, so change those rules in `schema.sql`. The web page only works once the Mac app has run the current schema.
 
 ### Status and dates
 

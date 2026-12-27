@@ -216,3 +216,40 @@ export interface JournalDateGroup {
     date: string
     count: number
 }
+
+// Goals
+
+export type GoalItemType = 'task' | 'project' | 'topic'
+export type GoalLink = { type: GoalItemType, id: string }
+
+export interface GoalItem {
+    item_type: GoalItemType
+    item_id: string
+    name: string
+    done: boolean
+    parts: number       // subtasks, project tasks or subtopics
+    parts_done: number
+}
+
+export interface Goal {
+    id: string
+    name: string
+    reward: string
+    reward_url?: string | null
+    claimed_at?: string | null
+    items: GoalItem[]
+}
+
+export interface GoalOption extends GoalLink {
+    name: string
+    context?: string | null   // project or learning field
+    closed: boolean           // completed or cancelled
+}
+
+export interface GoalInput {
+    id?: string
+    name: string
+    reward: string
+    reward_url?: string
+    items: GoalLink[]
+}

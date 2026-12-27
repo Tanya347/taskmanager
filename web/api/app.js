@@ -145,6 +145,52 @@ async function login(req, { password }) {
     return [200, {}, sessionCookie(req, `${expires}.${sign(expires)}`, SESSION_DAYS * 86400)]
 }
 
+// ---- goals (the completion rule and saving live in the database: electron/db/schema.sql)
+
+async function goalsPage() {
+    const [goals, items, options] = await Promise.all([
+        query('SELECT id, name, reward, reward_url, claimed_at FROM goals ORDER BY claimed_at IS NOT NULL, created_at DESC'),
+        query('SELECT * FROM goal_progress ORDER BY item_type, name'),
+        query(`
+            SELECT 'task' AS type, t.id, t.name, f.name AS context, t.status IN ('completed', 'cancelled') AS closed
+            FROM tasks t LEFT JOIN features f ON f.id = t.feature_id
+            UNION ALL
+            SELECT 'project', id, name, NULL, status IN ('completed', 'cancelled') FROM features
+            UNION ALL
+            SELECT 'topic', t.id, t.name, f.name, FALSE
+            FROM learning_topics t JOIN learning_fields f ON f.id = t.field_id
+            ORDER BY type, name
+        `),
+    ])
+    return { goals: goals.map(g => ({ ...g, items: items.filter(i => i.goal_id === g.id) })), options }
+}
+
+async function saveGoal({ id, name, reward, reward_url, items }) {
+    if (![name, reward].every(v => typeof v === 'string' && v.trim()) || !Array.isArray(items)) {
+        return [400, { error: 'A goal needs a name and a reward' }]
+    }
+    try {
+        await query('SELECT save_goal($1, $2, $3, $4, $5::jsonb)', [
+            id ? String(id) : crypto.randomUUID(), name, reward,
+            typeof reward_url === 'string' ? reward_url : null, JSON.stringify(items),
+        ])
+    } catch (err) {
+        if (err.constraint === 'goals_reward_url_check') return [400, { error: 'The reward link must be a web address (http or https).' }]
+        throw err
+    }
+    return [200, {}]
+}
+
+async function claimGoal({ id, claimed }) {
+    await query("UPDATE goals SET claimed_at = CASE WHEN $1::boolean THEN now() AT TIME ZONE 'utc' END WHERE id = $2", [!!claimed, String(id)])
+    return [200, {}]
+}
+
+async function deleteGoal({ id }) {
+    await query('DELETE FROM goals WHERE id = $1', [String(id)])
+    return [200, {}]
+}
+
 // ---- request handling
 
 async function readBody(req) {
@@ -162,7 +208,9 @@ async function route(req) {
         return [500, { error: 'Server not configured: APP_PASSWORD needs 12+ characters, SESSION_SECRET 32+.' }]
     }
     if (req.method === 'GET') {
-        return signedIn(req) ? [200, await todayPage()] : [401, { error: 'Sign in' }]
+        if (!signedIn(req)) return [401, { error: 'Sign in' }]
+        const view = new URL(req.url, 'http://localhost').searchParams.get('view')
+        return [200, await (view === 'goals' ? goalsPage() : todayPage())]
     }
     // Requiring JSON means another website can't submit a form to this endpoint
     if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json')) {
@@ -172,7 +220,7 @@ async function route(req) {
     if (body.action === 'login') return login(req, body)
     if (!signedIn(req)) return [401, { error: 'Sign in' }]
     if (body.action === 'logout') return [200, {}, sessionCookie(req, '', 0)]
-    const actions = { setStatus, createTask, saveScratch }
+    const actions = { setStatus, createTask, saveScratch, saveGoal, claimGoal, deleteGoal }
     return Object.hasOwn(actions, body.action) ? actions[body.action](body) : [400, { error: 'Unknown action' }]
 }
 

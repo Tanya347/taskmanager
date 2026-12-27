@@ -20,7 +20,7 @@ const TABLES = [
     'property_definitions', 'property_values', 'flowcharts', 'flowchart_canvases',
     'learning_fields', 'learning_topics', 'learning_subtopics', 'learning_subtopic_topics',
     'learning_notes', 'learning_attachments', 'learning_links', 'learning_flowcharts',
-    'learning_checklist_items', 'journal_entries', 'scratch_notes',
+    'learning_checklist_items', 'journal_entries', 'scratch_notes', 'goals', 'goal_items',
 ]
 
 const [command, file] = process.argv.slice(2)
@@ -56,6 +56,9 @@ async function backup() {
 
 async function restore() {
     const data = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    // Backups made before goals existed don't have these
+    data.goals ??= []
+    data.goal_items ??= []
     const missing = TABLES.filter(table => !Array.isArray(data[table]))
     if (missing.length) throw new Error(`Not a complete backup. Missing: ${missing.join(', ')}`)
 

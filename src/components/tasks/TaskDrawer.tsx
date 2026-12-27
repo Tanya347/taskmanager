@@ -1,3 +1,4 @@
+import { GoalPicker } from '../common/GoalPicker'
 import { useState, useEffect } from 'react'
 import { X, Pencil } from 'lucide-react'
 import type { Task } from '../../types'
@@ -230,6 +231,12 @@ export function TaskDrawer() {
       </option>
     ))}
   </select>
+</PropRow>
+
+<PropRow label="Goals">
+  <div className="flex">
+    <GoalPicker type="task" itemId={task.id} />
+  </div>
 </PropRow>
 
 </div>

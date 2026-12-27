@@ -228,6 +228,80 @@ CREATE TABLE IF NOT EXISTS scratch_notes (
     updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')
 );
 
+-- GOALS: a reward that unlocks when everything linked to the goal is done
+
+CREATE TABLE IF NOT EXISTS goals (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    reward VARCHAR(255) NOT NULL,
+    reward_url VARCHAR(1000) CHECK (reward_url ~* '^https?://'),
+    claimed_at TIMESTAMP(0),
+    created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc'),
+    updated_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')
+);
+
+-- Exactly one of task_id, project_id, topic_id is set, so deleting the item unlinks it
+CREATE TABLE IF NOT EXISTS goal_items (
+    goal_id VARCHAR(36) NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+    task_id VARCHAR(36) REFERENCES tasks(id) ON DELETE CASCADE,
+    project_id VARCHAR(36) REFERENCES features(id) ON DELETE CASCADE,
+    topic_id VARCHAR(36) REFERENCES learning_topics(id) ON DELETE CASCADE,
+    CHECK (num_nonnulls(task_id, project_id, topic_id) = 1),
+    UNIQUE (goal_id, task_id),
+    UNIQUE (goal_id, project_id),
+    UNIQUE (goal_id, topic_id)
+);
+
+-- The one place that decides whether a linked item is done, used by the Mac app and the web page.
+-- security_invoker keeps row level security in force for the public API.
+CREATE OR REPLACE VIEW goal_progress WITH (security_invoker = true) AS
+    SELECT g.goal_id, 'task' AS item_type, t.id AS item_id, t.name,
+        t.status = 'completed' AS done,
+        (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id) AS parts,
+        (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.status = 'completed') AS parts_done
+    FROM goal_items g JOIN tasks t ON t.id = g.task_id
+    UNION ALL
+    SELECT g.goal_id, 'project', f.id, f.name,
+        f.status = 'completed',
+        (SELECT COUNT(*) FROM tasks t WHERE t.feature_id = f.id),
+        (SELECT COUNT(*) FROM tasks t WHERE t.feature_id = f.id AND t.status = 'completed')
+    FROM goal_items g JOIN features f ON f.id = g.project_id
+    UNION ALL
+    -- Topics have no status of their own: done when they have subtopics and all are completed
+    SELECT g.goal_id, 'topic', p.id, p.name,
+        c.parts > 0 AND c.parts = c.parts_done, c.parts, c.parts_done
+    FROM goal_items g
+    JOIN learning_topics p ON p.id = g.topic_id
+    CROSS JOIN LATERAL (
+        SELECT COUNT(*) AS parts, COUNT(*) FILTER (WHERE s.status = 'completed') AS parts_done
+        FROM learning_subtopics s
+        WHERE s.topic_id = p.id
+           OR s.id IN (SELECT subtopic_id FROM learning_subtopic_topics WHERE topic_id = p.id)
+    ) c;
+
+-- Creates or replaces a goal and its links in one step. p_items: [{"type": "task", "id": "..."}]
+CREATE OR REPLACE FUNCTION save_goal(p_id text, p_name text, p_reward text, p_url text, p_items jsonb)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE link text := NULLIF(btrim(p_url), '');
+BEGIN
+    IF btrim(coalesce(p_name, '')) = '' OR btrim(coalesce(p_reward, '')) = '' THEN
+        RAISE EXCEPTION 'A goal needs a name and a reward';
+    END IF;
+    IF link !~* '^[a-z][a-z0-9+.-]*:' THEN
+        link := 'https://' || link;
+    END IF;
+    INSERT INTO goals (id, name, reward, reward_url)
+    VALUES (p_id, btrim(p_name), btrim(p_reward), link)
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, reward = EXCLUDED.reward, reward_url = EXCLUDED.reward_url;
+    DELETE FROM goal_items WHERE goal_id = p_id;
+    INSERT INTO goal_items (goal_id, task_id, project_id, topic_id)
+    SELECT DISTINCT p_id,
+        CASE WHEN i->>'type' = 'task' THEN i->>'id' END,
+        CASE WHEN i->>'type' = 'project' THEN i->>'id' END,
+        CASE WHEN i->>'type' = 'topic' THEN i->>'id' END
+    FROM jsonb_array_elements(p_items) i;
+END $$;
+
 -- Failed sign-ins on the phone page (rate limiting)
 CREATE TABLE IF NOT EXISTS web_login_failures (
     at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc')

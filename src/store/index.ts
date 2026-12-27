@@ -17,6 +17,7 @@ export type AppView =
   | 'learning'
   | 'learning-field'
   | 'journal'
+  | 'goals'
   | 'notes'
   | 'settings'
 

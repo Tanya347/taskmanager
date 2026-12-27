@@ -1,6 +1,6 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: Inter, system-ui, -apple-system, sans-serif; background: #F8F5EF; color: #2D2D2D; -webkit-text-size-adjust: 100%; }
-main { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+main { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 92px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 h1 { font-size: 20px; }
 header p, .meta, small { color: #8a8682; font-size: 13px; font-weight: 400; }
 h2 { font-size: 14px; margin-bottom: 8px; }
@@ -44,3 +44,27 @@ button:disabled { opacity: .5; }
 .link { border: 0; background: none; color: #8a8682; font-size: 13px; justify-self: center; }
 .login { max-width: 320px; margin: 30vh auto 0; padding: 0 16px; display: grid; gap: 12px; text-align: center; }
 .center { text-align: center; margin-top: 40vh; color: #8a8682; }
+[hidden] { display: none !important; }
+/* Bottom navigation */
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 8px; padding: 6px 16px calc(env(safe-area-inset-bottom) + 6px); background: #fff; border-top: 1px solid #EDE9E1; }
+.tabs button { flex: 1; max-width: 200px; border: 0; color: #6B6965; font-weight: 500; }
+.tabs button[aria-current] { background: #EEE9FF; color: #7868EE; }
+/* Goals */
+.goal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; }
+.goal.claimed { opacity: .65; }
+.goal li { min-height: 44px; padding: 6px 0; }
+.reward { font-size: 14px; color: #A87025; overflow-wrap: anywhere; }
+.reward a { color: #7868EE; }
+.tick { width: 20px; flex-shrink: 0; text-align: center; color: #A09C98; }
+.tick.done { color: #1D7A47; font-weight: 700; }
+progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: #E2DDD5; }
+progress::-webkit-progress-bar { background: #E2DDD5; }
+progress::-webkit-progress-value { background: #1D7A47; }
+progress::-moz-progress-bar { background: #1D7A47; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+.actions button { font-size: 14px; }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.picker { max-height: 45vh; overflow-y: auto; }
+.picker label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; font-size: 15px; overflow-wrap: anywhere; }
+.picker input { width: 20px; height: 20px; min-height: 0; flex-shrink: 0; }
+.group { padding: 8px 12px 2px; font-size: 12px; font-weight: 600; color: #8a8682; text-transform: uppercase; }

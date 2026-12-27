@@ -122,6 +122,14 @@ electron.contextBridge.exposeInMainWorld("api", {
       delete: (id) => electron.ipcRenderer.invoke("learning:checklist:delete", id)
     }
   },
+  goals: {
+    list: () => electron.ipcRenderer.invoke("goals:list"),
+    options: () => electron.ipcRenderer.invoke("goals:options"),
+    save: (data) => electron.ipcRenderer.invoke("goals:save", data),
+    link: (goalId, type, itemId, linked) => electron.ipcRenderer.invoke("goals:link", goalId, type, itemId, linked),
+    claim: (id, claimed) => electron.ipcRenderer.invoke("goals:claim", id, claimed),
+    delete: (id) => electron.ipcRenderer.invoke("goals:delete", id)
+  },
   journal: {
     listDates: () => electron.ipcRenderer.invoke("journal:listDates"),
     listByDate: (date) => electron.ipcRenderer.invoke("journal:listByDate", date),

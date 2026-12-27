@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { call } from './api.js'
 import { Scratch } from './Scratch.jsx'
+import { Goals } from './Goals.jsx'
 
 export function App() {
     const [data, setData] = useState(null)
     const [needsLogin, setNeedsLogin] = useState(false)
     const [error, setError] = useState('')
+    const [tab, setTab] = useState(() => location.hash === '#goals' ? 'goals' : 'today')
+
+    const show = next => {
+        history.replaceState(null, '', next === 'goals' ? '#goals' : location.pathname)
+        setTab(next)
+        window.scrollTo(0, 0)
+    }
 
     const fail = useCallback(err => {
         if (err.status === 401) setNeedsLogin(true)
@@ -42,8 +50,10 @@ export function App() {
     const inProgress = data.tasks.filter(t => t.status === 'in_progress')
     const prioritized = data.tasks.filter(t => t.status === 'prioritized')
 
+    // Today stays mounted while hidden, so unsaved scratch pad typing isn't lost on switching
     return (
-        <main>
+        <>
+        <main hidden={tab !== 'today'}>
             <header>
                 <h1>{new Date(`${data.today}T00:00`).toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}</h1>
                 <p>{inProgress.length} in progress · {prioritized.length} prioritized · {data.completedToday} done today</p>
@@ -84,6 +94,15 @@ export function App() {
                 Sign out
             </button>
         </main>
+
+        {tab === 'goals' && <Goals onError={fail} />}
+
+        <nav className="tabs">
+            {[['today', 'Today'], ['goals', 'Goals']].map(([id, label]) => (
+                <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => show(id)}>{label}</button>
+            ))}
+        </nav>
+        </>
     )
 }
 

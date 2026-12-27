@@ -12,6 +12,7 @@ import type { LearningTopic, LearningSubtopic } from '../../types'
 import { LEARNING_STATUSES } from '../../types'
 import { LearningStatusBadge } from './LearningStatusBadge'
 import { format, parseISO } from 'date-fns'
+import { GoalPicker } from '../common/GoalPicker'
 
 interface Props {
   topics: LearningTopic[]
@@ -135,6 +136,8 @@ export function TopicAccordion({
                   {done}/{subtopics.length}
                 </span>
               </div>
+
+              <GoalPicker type="topic" itemId={topic.id} iconOnly className="opacity-0 group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100" />
 
               {/* Topic actions */}
               <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">

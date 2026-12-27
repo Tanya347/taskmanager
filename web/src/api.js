@@ -1,5 +1,6 @@
+// Without an action this reads a page; data.view picks which one
 export async function call(action, data = {}, options = {}) {
-    const response = await fetch('/api/app', action ? {
+    const response = await fetch(data.view ? `/api/app?view=${data.view}` : '/api/app', action ? {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, ...data }),

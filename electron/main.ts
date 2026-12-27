@@ -21,6 +21,7 @@ import { registerLearningFlowchartHandlers } from './db/handlers/learning/flowch
 import { registerLearningChecklistHandlers } from './db/handlers/learning/checklist'
 import { registerFlowchartCanvasHandlers } from './db/handlers/flowchart-canvases'
 import { registerJournalHandlers } from './db/handlers/journal/entries'
+import { registerGoalHandlers } from './db/handlers/goals'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -87,6 +88,7 @@ function registerHandlers() {
     registerLearningSubtopicHandlers()
     registerLearningChecklistHandlers()
     registerFlowchartCanvasHandlers()
+    registerGoalHandlers()
 
     // Config handlers
     ipcMain.handle('config:get', async() =>{
