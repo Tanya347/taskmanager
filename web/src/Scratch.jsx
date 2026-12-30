@@ -13,12 +13,13 @@ const parse = content => {
     try { return JSON.parse(content) } catch { return content ?? '' }
 }
 
-export function Scratch({ scratch, onError }) {
+export function Scratch({ scratch, askedAt, onError }) {
     const base = useRef(scratch.content)     // what the server held when we last read or wrote it
     const timer = useRef(null)
     const dirty = useRef(false)
     const queue = useRef(Promise.resolve())  // one save at a time
     const conflicted = useRef(false)
+    const changedAt = useRef(0)              // last time this device typed or saved
     const [theirs, setTheirs] = useState(null)
     const [status, setStatus] = useState('')
 
@@ -36,6 +37,7 @@ export function Scratch({ scratch, onError }) {
         content: parse(scratch.content),
         onUpdate: () => {
             dirty.current = true
+            changedAt.current = performance.now()
             clearTimeout(timer.current)
             timer.current = setTimeout(() => save(), 800)
         },
@@ -50,6 +52,7 @@ export function Scratch({ scratch, onError }) {
             try {
                 await call('saveScratch', { id: scratch.id, content, base: base.current }, options)
                 base.current = content
+                changedAt.current = performance.now()
                 setStatus('Saved')
             } catch (err) {
                 dirty.current = true
@@ -65,12 +68,13 @@ export function Scratch({ scratch, onError }) {
         })
     }
 
-    // Take newer content from the server, unless there are unsaved edits here
+    // Take newer content from the server. Ignore a copy asked for before our latest typing
+    // or save: it can arrive late and would put old text back.
     useEffect(() => {
-        if (!editor || dirty.current || scratch.content === base.current) return
+        if (!editor || dirty.current || askedAt <= changedAt.current || scratch.content === base.current) return
         base.current = scratch.content
         editor.commands.setContent(parse(scratch.content), { emitUpdate: false })
-    }, [scratch, editor])
+    }, [scratch, askedAt, editor])
 
     // Phones suspend background pages, so save as soon as this one is hidden
     useEffect(() => {

@@ -10,9 +10,30 @@ import TaskItem from '@tiptap/extension-task-item'
 import { Bold, Italic, List, ListOrdered, Code, StickyNote } from 'lucide-react'
 import { RichToolbarButtons } from './RichToolbarButtons'
 
+// Kept outside the component: a save can still be running after you leave the page and come back
+let note: { id: string, content: string } | null = null
+let edits = 0           // changes typed so far
+let savedEdits = 0      // how many of them the database has
+let saving: Promise<void> = Promise.resolve()
+
+/** Writes the latest content, one save at a time. A failed save stays pending for the next try. */
+function save() {
+    saving = saving.then(async () => {
+        if (!note || savedEdits === edits) return
+        const upTo = edits
+        await window.api.scratch.saveContent(note.id, note.content)
+        savedEdits = upTo
+    }).catch(err => console.error('Scratch pad not saved:', err))
+    return saving
+}
+
+const parse = (content: string) => {
+    try { return JSON.parse(content) } catch { return content }
+}
+
 export function DailyScratchPad() {
     const [open, setOpen] = useState(true)
-    const noteIdRef = useRef<string | null>(null)
+    const [status, setStatus] = useState('Loading…')
     const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
     const editor = useEditor({
@@ -25,33 +46,48 @@ export function DailyScratchPad() {
             TaskList,
             TaskItem.configure({nested: true}),
         ],
+        content: note ? parse(note.content) : '',
+        // Typing is off until the saved note arrives, or it would replace what was typed
+        editable: false,
         editorProps: {attributes: {class: 'tiptap outline-none text-sm leading-relaxed min-h-[80px]'}},
         onUpdate: ({ editor }) => {
-            if (!noteIdRef.current) return
+            if (!note) return
+            note.content = JSON.stringify(editor.getJSON())
+            edits++
             if (saveTimer.current) clearTimeout(saveTimer.current)
-            saveTimer.current = setTimeout(() => {
+            saveTimer.current = setTimeout(async () => {
                 saveTimer.current = null
-                if (noteIdRef.current) {
-                    window.api.scratch.saveContent(noteIdRef.current, JSON.stringify(editor.getJSON()))
-                }
+                await save()
+                setStatus(savedEdits === edits ? '' : 'Not saved yet')
             }, 400)
         }
     })
-
-    const editorRef = useRef(editor)
-    useEffect(() => { editorRef.current = editor}, [editor])
 
     // Load on open, and again when the window regains focus (the phone may have changed it)
     useEffect(() => {
         if(!editor) return
         const load = async () => {
-            if (saveTimer.current) return   // unsaved typing here wins
-            const note = await window.api.scratch.getScratchPad()
-            if (saveTimer.current || editor.isDestroyed) return
-            noteIdRef.current = note.id
-            let content: any = note.content ?? ''
-            try { content = JSON.parse(content) } catch {}
-            editor.commands.setContent(content, { emitUpdate: false })
+            await save()    // read only after our own changes are written
+            if (editor.isDestroyed) return
+            if (savedEdits !== edits) {     // couldn't save: what's here wins
+                editor.setEditable(true, false)
+                setStatus('Not saved yet')
+                return
+            }
+            const before = edits
+            try {
+                const row = await window.api.scratch.getScratchPad()
+                // Anything typed while reading is newer than what was read
+                if (editor.isDestroyed || edits !== before) return
+                note = { id: row.id, content: row.content ?? '' }
+                if (note.content !== JSON.stringify(editor.getJSON())) {
+                    editor.commands.setContent(parse(note.content), { emitUpdate: false })
+                }
+                editor.setEditable(true, false)
+                setStatus('')
+            } catch {
+                setStatus("Couldn't load")
+            }
         }
         load()
         window.addEventListener('focus', load)
@@ -61,15 +97,8 @@ export function DailyScratchPad() {
     // Flush a pending edit when leaving the page
     useEffect(() => {
         return () => {
-            if(!saveTimer.current) return
-            clearTimeout(saveTimer.current)
-            saveTimer.current = null
-            if(noteIdRef.current && editorRef.current) {
-                window.api.scratch.saveContent(
-                    noteIdRef.current,
-                    JSON.stringify(editorRef.current.getJSON())
-                )
-            }
+            if(saveTimer.current) clearTimeout(saveTimer.current)
+            save()
         }
     }, [])
 
@@ -96,6 +125,7 @@ export function DailyScratchPad() {
             >
                 <StickyNote className="w-3.5 h-3.5 text-text-muted flex-shrink-0"/>
                 <span className="text-sm font-medium text-text-secondary flex-1 text-left">Scratch</span>
+                {status && <span className="text-xs text-text-muted">{status}</span>}
             </button>
 
             {open && (

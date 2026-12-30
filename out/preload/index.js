@@ -132,7 +132,7 @@ electron.contextBridge.exposeInMainWorld("api", {
   },
   rewards: {
     list: () => electron.ipcRenderer.invoke("rewards:list"),
-    add: (name, url) => electron.ipcRenderer.invoke("rewards:add", name, url),
+    add: (name) => electron.ipcRenderer.invoke("rewards:add", name),
     setDone: (id, done) => electron.ipcRenderer.invoke("rewards:setDone", id, done),
     delete: (id) => electron.ipcRenderer.invoke("rewards:delete", id)
   },

@@ -389,20 +389,10 @@ END $$;
 CREATE TABLE IF NOT EXISTS rewards (
     id VARCHAR(36) PRIMARY KEY,
     name VARCHAR(255) NOT NULL CHECK (btrim(name) <> ''),
-    url VARCHAR(1000) CHECK (url ~* '^https?://'),
+    url VARCHAR(1000) CHECK (url ~* '^https?://'),   -- unused; kept so earlier rows and backups still load
     done BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP(0) DEFAULT (now() AT TIME ZONE 'utc')
 );
-
-CREATE OR REPLACE FUNCTION add_reward(p_id text, p_name text, p_url text)
-RETURNS void LANGUAGE plpgsql AS $$
-DECLARE link text := NULLIF(btrim(p_url), '');
-BEGIN
-    IF link !~* '^[a-z][a-z0-9+.-]*:' THEN
-        link := 'https://' || link;
-    END IF;
-    INSERT INTO rewards (id, name, url) VALUES (p_id, btrim(p_name), link);
-END $$;
 
 -- Failed sign-ins on the phone page (rate limiting)
 CREATE TABLE IF NOT EXISTS web_login_failures (
@@ -1575,11 +1565,11 @@ function registerGoalHandlers() {
     );
   });
   electron.ipcMain.handle("rewards:list", async () => {
-    const [rows] = await getConnection().execute("SELECT id, name, url, done FROM rewards ORDER BY done, created_at, name");
+    const [rows] = await getConnection().execute("SELECT id, name, done FROM rewards ORDER BY done, created_at, name");
     return rows;
   });
-  electron.ipcMain.handle("rewards:add", async (_, name, url) => {
-    await getConnection().execute("SELECT add_reward(?, ?, ?)", [crypto.randomUUID(), name, url]);
+  electron.ipcMain.handle("rewards:add", async (_, name) => {
+    await getConnection().execute("INSERT INTO rewards (id, name) VALUES (?, ?)", [crypto.randomUUID(), name.trim()]);
   });
   electron.ipcMain.handle("rewards:setDone", async (_, id, done) => {
     await getConnection().execute("UPDATE rewards SET done = ?::boolean WHERE id = ?", [done, id]);

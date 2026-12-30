@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { call } from './api.js'
 import { Scratch } from './Scratch.jsx'
 import { Goals } from './Goals.jsx'
@@ -20,9 +20,14 @@ export function App() {
         else setError(err.message)
     }, [])
 
+    const latest = useRef(0)
+
     const load = useCallback(async () => {
+        const askedAt = latest.current = performance.now()
         try {
-            setData(await call())
+            const page = await call()
+            if (askedAt !== latest.current) return    // a newer request replaces this one
+            setData({ ...page, askedAt })
             setNeedsLogin(false)
             setError('')
         } catch (err) { fail(err) }
@@ -88,7 +93,7 @@ export function App() {
                 </Section>
             )}
 
-            <Scratch scratch={data.scratch} onError={fail} />
+            <Scratch scratch={data.scratch} askedAt={data.askedAt} onError={fail} />
 
             <button className="link" onClick={async () => { await call('logout').catch(() => {}); setData(null); setNeedsLogin(true) }}>
                 Sign out
